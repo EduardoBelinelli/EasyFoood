@@ -5,10 +5,14 @@ import { exigirLoja } from "@/lib/acesso";
 import {
   ERRO_CATEGORIA_COM_PRODUTOS,
   ERRO_ESCOLHER_CATEGORIA,
+  ERRO_GRUPO_EXCLUIDO,
   idValido,
   validarCategoria,
+  validarGrupo,
   validarProduto,
+  type DigitadoGrupo,
   type DigitadoProduto,
+  type ErrosGrupo,
   type ErrosProduto,
 } from "@/lib/cardapio";
 import {
@@ -25,16 +29,16 @@ export type Resultado = { ok: true } | { ok: false; erro: string };
 export type ResultadoProduto =
   | { ok: true }
   | { ok: false; erros: ErrosProduto; geral?: string };
+export type ResultadoGrupo =
+  | { ok: true }
+  | { ok: false; erros: ErrosGrupo; geral?: string };
 
 type Supabase = Awaited<ReturnType<typeof criarClienteServidor>>;
 type ErroBanco = { code?: string; message: string };
 
 const FALHA: Resultado = { ok: false, erro: ERRO_SALVAR };
-const FALHA_PRODUTO: ResultadoProduto = {
-  ok: false,
-  erros: {},
-  geral: ERRO_SALVAR,
-};
+/** Serve para o produto e para o grupo. */
+const FALHA_FORMULARIO = { ok: false as const, erros: {}, geral: ERRO_SALVAR };
 
 function registrar(oque: string, erro: ErroBanco) {
   console.error(`Falha ao ${oque}:`, erro.code, erro.message);
@@ -113,6 +117,21 @@ export async function moverCategoria(
   id: string,
   direcao: "subir" | "descer",
 ): Promise<Resultado> {
+  return mover("categorias", id, direcao);
+}
+
+export async function moverGrupo(
+  id: string,
+  direcao: "subir" | "descer",
+): Promise<Resultado> {
+  return mover("grupos_opcoes", id, direcao);
+}
+
+async function mover(
+  tabela: "categorias" | "grupos_opcoes",
+  id: string,
+  direcao: "subir" | "descer",
+): Promise<Resultado> {
   const loja = await exigirLoja();
   if (!idValido(id) || (direcao !== "subir" && direcao !== "descer")) {
     return FALHA;
@@ -120,31 +139,31 @@ export async function moverCategoria(
 
   const supabase = await criarClienteServidor();
   const { data, error } = await supabase
-    .from("categorias")
+    .from(tabela)
     .select("id, ordem")
     .eq("loja_id", loja.id)
     .order("ordem")
     .order("id")
     .overrideTypes<{ id: string; ordem: number }[], { merge: false }>();
   if (error) {
-    registrar("ler as categorias", error);
+    registrar("ler a ordem", error);
     return FALHA;
   }
 
   const lista = [...data];
-  const de = lista.findIndex((categoria) => categoria.id === id);
+  const de = lista.findIndex((linha) => linha.id === id);
   const para = direcao === "subir" ? de - 1 : de + 1;
   // Já não existe ou já está na ponta: só atualiza a tela.
   if (de < 0 || para < 0 || para >= lista.length) return concluir();
   [lista[de], lista[para]] = [lista[para], lista[de]];
 
   // Grava a posição de quem mudou. Se parar no meio, a próxima troca conserta.
-  for (const [ordem, categoria] of lista.entries()) {
-    if (categoria.ordem === ordem) continue;
+  for (const [ordem, linha] of lista.entries()) {
+    if (linha.ordem === ordem) continue;
     const { error } = await supabase
-      .from("categorias")
+      .from(tabela)
       .update({ ordem })
-      .eq("id", categoria.id)
+      .eq("id", linha.id)
       .eq("loja_id", loja.id);
     if (error) {
       registrar("mudar a ordem", error);
@@ -154,14 +173,18 @@ export async function moverCategoria(
   return concluir();
 }
 
-/** Sem id, cria; com id, edita. Sem foto nova, a foto atual continua. */
+/** Sem id, cria; com id, edita. Sem foto nova ou sem grupos, os atuais continuam. */
 export async function salvarProduto(
   id: string | null,
   digitado: DigitadoProduto,
   foto: File | null,
+  grupos: string[] | null = null,
 ): Promise<ResultadoProduto> {
   const loja = await exigirLoja();
-  if (id !== null && !idValido(id)) return FALHA_PRODUTO;
+  if (id !== null && !idValido(id)) return FALHA_FORMULARIO;
+  if (grupos !== null && !(Array.isArray(grupos) && grupos.every(idValido))) {
+    return FALHA_FORMULARIO;
+  }
   const validacao = validarProduto(digitado);
   if (!validacao.ok) return validacao;
 
@@ -186,7 +209,7 @@ export async function salvarProduto(
         .single<{ foto_caminho: string | null }>();
       if (error) {
         registrar("ler o produto", error);
-        return FALHA_PRODUTO;
+        return FALHA_FORMULARIO;
       }
       fotoAntiga = data.foto_caminho;
     }
@@ -203,36 +226,102 @@ export async function salvarProduto(
     }
   }
 
-  const dados = {
-    ...validacao.dados,
-    ...(fotoNova && { foto_caminho: fotoNova }),
-  };
-  const tabela = supabase.from("produtos");
-  // O single() acusa erro se nenhuma linha foi gravada.
-  const { error } = await (id
-    ? tabela.update(dados).eq("id", id).eq("loja_id", loja.id)
-    : tabela.insert({ ...dados, loja_id: loja.id })
-  )
-    .select("id")
-    .single();
+  const { dados } = validacao;
+  // Produto e grupos numa transação só. Acusa erro se o produto não existe mais.
+  const { error } = await supabase.rpc("salvar_produto", {
+    p_loja_id: loja.id,
+    p_id: id,
+    p_nome: dados.nome,
+    p_descricao: dados.descricao,
+    p_preco_centavos: dados.preco_centavos,
+    p_categoria_id: dados.categoria_id,
+    p_foto_caminho: fotoNova,
+    p_grupos: grupos,
+  });
 
   if (error) {
     // Sem código, a resposta se perdeu e o banco pode ter gravado: melhor
     // sobrar um arquivo do que um produto apontar para uma foto apagada.
     if (fotoNova && error.code) await apagarFoto(supabase, fotoNova);
+    // O grupo foi excluído ou é de outra loja. A lista da tela se atualiza.
+    if (error.code === "23503" && error.message.includes("produto_grupos")) {
+      revalidatePath("/painel/cardapio");
+      return { ok: false, erros: { grupos: ERRO_GRUPO_EXCLUIDO } };
+    }
     // A categoria foi excluída ou é de outra loja.
     if (error.code === "23503") {
       return { ok: false, erros: { categoriaId: ERRO_ESCOLHER_CATEGORIA } };
     }
     registrar("salvar o produto", error);
-    return FALHA_PRODUTO;
+    return FALHA_FORMULARIO;
   }
 
   if (fotoAntiga) await apagarFoto(supabase, fotoAntiga);
   return concluir();
 }
 
+/** Sem id, cria no fim da lista; com id, edita. */
+export async function salvarGrupo(
+  id: string | null,
+  digitado: DigitadoGrupo,
+): Promise<ResultadoGrupo> {
+  const loja = await exigirLoja();
+  if (id !== null && !idValido(id)) return FALHA_FORMULARIO;
+  const validacao = validarGrupo(digitado);
+  if (!validacao.ok) return validacao;
+  const { dados } = validacao;
+
+  const supabase = await criarClienteServidor();
+  // Grupo e opções numa transação só. Acusa erro se o grupo não existe mais.
+  const { error } = await supabase.rpc("salvar_grupo", {
+    p_loja_id: loja.id,
+    p_id: id,
+    p_nome: dados.nome,
+    p_minimo: dados.minimo,
+    p_maximo: dados.maximo,
+    p_opcoes: dados.opcoes,
+  });
+  if (error) {
+    registrar("salvar o grupo", error);
+    return FALHA_FORMULARIO;
+  }
+  return concluir();
+}
+
+/** O banco apaga junto as opções e tira o grupo dos produtos. */
+export async function excluirGrupo(id: string): Promise<Resultado> {
+  const loja = await exigirLoja();
+  if (!idValido(id)) return FALHA;
+
+  const supabase = await criarClienteServidor();
+  const { error } = await supabase
+    .from("grupos_opcoes")
+    .delete()
+    .eq("id", id)
+    .eq("loja_id", loja.id);
+  if (error) {
+    registrar("excluir o grupo", error);
+    return FALHA;
+  }
+  return concluir();
+}
+
 export async function mudarDisponivel(
+  id: string,
+  disponivel: boolean,
+): Promise<Resultado> {
+  return gravarDisponivel("produtos", id, disponivel);
+}
+
+export async function mudarOpcaoDisponivel(
+  id: string,
+  disponivel: boolean,
+): Promise<Resultado> {
+  return gravarDisponivel("opcoes", id, disponivel);
+}
+
+async function gravarDisponivel(
+  tabela: "produtos" | "opcoes",
   id: string,
   disponivel: boolean,
 ): Promise<Resultado> {
@@ -241,7 +330,7 @@ export async function mudarDisponivel(
 
   const supabase = await criarClienteServidor();
   const { error } = await supabase
-    .from("produtos")
+    .from(tabela)
     .update({ disponivel })
     .eq("id", id)
     .eq("loja_id", loja.id)

@@ -1,6 +1,7 @@
 "use client";
 
 import { useTransition } from "react";
+import { EscolhasItem } from "@/componentes/escolhas-item";
 import { centavosParaTexto } from "@/lib/dinheiro";
 import { ETAPAS_ABERTAS, type Etapa } from "@/lib/etapas";
 import { haQuantoTempo } from "@/lib/horario";
@@ -36,9 +37,15 @@ export function CartaoPedido({ pedido, agora, aoAbrir, aoMudar }: Props) {
             {pedido.tipo === "entrega" ? "Entrega" : "Retirada"}
           </span>
         </span>
+        {pedido.observacao && (
+          <span className="w-fit rounded bg-amber-100 px-2 font-semibold text-amber-950">
+            {pedido.observacao}
+          </span>
+        )}
         {pedido.pedido_itens.map((item, posicao) => (
           <span key={posicao}>
             <span className="font-semibold">{item.quantidade}×</span> {item.nome}
+            <EscolhasItem escolhas={item.opcoes} />
             {item.observacao && (
               <span className="block w-fit rounded bg-amber-100 px-2 font-semibold text-amber-950">
                 {item.observacao}

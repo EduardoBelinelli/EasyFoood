@@ -1,13 +1,17 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   excluirCategoria,
+  excluirGrupo,
   excluirProduto,
   moverCategoria,
+  moverGrupo,
   mudarDisponivel,
+  mudarOpcaoDisponivel,
   salvarCategoria,
+  salvarGrupo,
   salvarProduto,
 } from "@/app/painel/cardapio/acoes";
-import { validarCategoria, validarProduto } from "@/lib/cardapio";
+import { validarCategoria, validarGrupo, validarProduto } from "@/lib/cardapio";
 import { tipoDaFoto } from "@/lib/foto";
 
 const LOJA = "10000000-0000-4000-8000-000000000001";
@@ -15,6 +19,9 @@ const OUTRA_LOJA = "20000000-0000-4000-8000-000000000002";
 const CATEGORIA = "30000000-0000-4000-8000-000000000003";
 const CATEGORIA_2 = "30000000-0000-4000-8000-000000000004";
 const PRODUTO = "40000000-0000-4000-8000-000000000005";
+const GRUPO = "70000000-0000-4000-8000-000000000009";
+const GRUPO_2 = "70000000-0000-4000-8000-000000000010";
+const OPCAO = "80000000-0000-4000-8000-000000000011";
 const FOTO_ANTIGA = `${LOJA}/antiga`;
 
 type Resposta = { data?: unknown; error?: { code?: string; message: string } };
@@ -23,8 +30,8 @@ type Resposta = { data?: unknown; error?: { code?: string; message: string } };
 const { passos, respostas, supabase } = vi.hoisted(() => {
   const passos: { alvo: string; chamadas: [string, ...unknown[]][] }[] = [];
   const respostas: Resposta[] = [];
-  function pedido(alvo: string) {
-    const passo = { alvo, chamadas: [] as [string, ...unknown[]][] };
+  function pedido(alvo: string, ...chamadas: [string, ...unknown[]][]) {
+    const passo = { alvo, chamadas };
     passos.push(passo);
     const corrente: object = new Proxy(
       {},
@@ -48,6 +55,7 @@ const { passos, respostas, supabase } = vi.hoisted(() => {
     respostas,
     supabase: {
       from: (tabela: string) => pedido(tabela),
+      rpc: (funcao: string, valores: object) => pedido(funcao, ["rpc", valores]),
       storage: { from: (bucket: string) => pedido(`fotos:${bucket}`) },
     },
   };
@@ -71,6 +79,15 @@ const certo = {
   descricao: "",
   preco: "12,50",
   categoriaId: CATEGORIA,
+};
+const grupoCerto = {
+  nome: " Adicionais ",
+  obrigatorio: false,
+  maximo: "3",
+  opcoes: [
+    { id: OPCAO, nome: " Bacon ", preco: "R$ 4,00" },
+    { id: null, nome: "Sem gelo", preco: "" },
+  ],
 };
 const jpeg = () =>
   new File([new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 1, 2])], "a.jpg", {
@@ -148,13 +165,44 @@ describe("loja_id vem do login", () => {
   it("ignora o loja_id mandado junto com o produto", async () => {
     const digitado = { ...certo, loja_id: OUTRA_LOJA, lojaId: OUTRA_LOJA };
     expect(await salvarProduto(null, digitado, null)).toEqual({ ok: true });
-    expect(enviados("insert")).toEqual([
+    expect(passos.map(({ alvo }) => alvo)).toEqual(["salvar_produto"]);
+    expect(enviados("rpc")).toEqual([
       {
-        nome: "X-Burger",
-        descricao: "",
-        preco_centavos: 1250,
-        categoria_id: CATEGORIA,
-        loja_id: LOJA,
+        p_loja_id: LOJA,
+        p_id: null,
+        p_nome: "X-Burger",
+        p_descricao: "",
+        p_preco_centavos: 1250,
+        p_categoria_id: CATEGORIA,
+        p_foto_caminho: null,
+        p_grupos: null,
+      },
+    ]);
+  });
+
+  it("salvarProduto só alcança a loja do login", async () => {
+    expect(await salvarProduto(PRODUTO, certo, null)).toEqual({ ok: true });
+    expect(passos.map(({ alvo }) => alvo)).toEqual(["salvar_produto"]);
+    expect(enviados("rpc")).toEqual([
+      expect.objectContaining({ p_id: PRODUTO, p_loja_id: LOJA }),
+    ]);
+  });
+
+  it("ignora o loja_id mandado junto com o grupo", async () => {
+    const digitado = { ...grupoCerto, loja_id: OUTRA_LOJA, p_loja_id: OUTRA_LOJA };
+    expect(await salvarGrupo(GRUPO, digitado)).toEqual({ ok: true });
+    expect(passos.map(({ alvo }) => alvo)).toEqual(["salvar_grupo"]);
+    expect(enviados("rpc")).toEqual([
+      {
+        p_loja_id: LOJA,
+        p_id: GRUPO,
+        p_nome: "Adicionais",
+        p_minimo: 0,
+        p_maximo: 3,
+        p_opcoes: [
+          { id: OPCAO, nome: "Bacon", preco_centavos: 400 },
+          { id: null, nome: "Sem gelo", preco_centavos: 0 },
+        ],
       },
     ]);
   });
@@ -168,11 +216,12 @@ describe("loja_id vem do login", () => {
   });
 
   it.each([
-    ["salvarProduto", () => salvarProduto(PRODUTO, certo, null), PRODUTO],
     ["mudarDisponivel", () => mudarDisponivel(PRODUTO, false), PRODUTO],
     ["excluirProduto", () => excluirProduto(PRODUTO), PRODUTO],
     ["salvarCategoria", () => salvarCategoria(CATEGORIA, "Doces"), CATEGORIA],
     ["excluirCategoria", () => excluirCategoria(CATEGORIA), CATEGORIA],
+    ["excluirGrupo", () => excluirGrupo(GRUPO), GRUPO],
+    ["mudarOpcaoDisponivel", () => mudarOpcaoDisponivel(OPCAO, false), OPCAO],
   ])("%s só alcança a loja do login", async (_nome, acao, id) => {
     expect(await acao()).toEqual({ ok: true });
     expect(filtros(0)).toEqual([
@@ -211,6 +260,134 @@ describe("categorias", () => {
   });
 });
 
+describe("validarGrupo", () => {
+  const errosDe = (mudanca: object) => {
+    const resultado = validarGrupo({ ...grupoCerto, ...mudanca });
+    return resultado.ok ? null : resultado.erros;
+  };
+  const opcao = (mudanca: object = {}) => ({ id: null, nome: "a", preco: "", ...mudanca });
+
+  it("obrigatório vira mínimo 1; preço vazio ou zero é grátis", () => {
+    const opcoes = [opcao(), opcao({ preco: "0" }), opcao({ preco: "0,00" })];
+    const digitado = { ...grupoCerto, obrigatorio: true, maximo: " 1 ", opcoes };
+    expect(validarGrupo(digitado)).toMatchObject({
+      ok: true,
+      dados: {
+        minimo: 1,
+        maximo: 1,
+        opcoes: [{ preco_centavos: 0 }, { preco_centavos: 0 }, { preco_centavos: 0 }],
+      },
+    });
+  });
+
+  it("aceita os limites", () => {
+    const opcoes = Array(30).fill(opcao({ nome: "a".repeat(60) }));
+    expect(errosDe({ nome: "a".repeat(60), maximo: "20", opcoes })).toBeNull();
+  });
+
+  it.each([
+    ["nome", { nome: " " }],
+    ["nome", { nome: "a".repeat(61) }],
+    ["maximo", { maximo: "0" }],
+    ["maximo", { maximo: "21" }],
+    ["maximo", { maximo: "1,5" }],
+    ["maximo", { maximo: "" }],
+    ["lista", { opcoes: [] }],
+    ["lista", { opcoes: Array(31).fill(opcao()) }],
+    ["lista", { opcoes: "a" }],
+  ])("aponta erro em %s: %#", (campo, mudanca) => {
+    expect(Object.keys(errosDe(mudanca) ?? {})).toEqual([campo]);
+  });
+
+  it("aponta o erro na opção certa", () => {
+    const opcoes = [opcao(), opcao({ nome: " " }), opcao({ preco: "-1" }), null];
+    expect(errosDe({ opcoes })).toEqual({
+      opcoes: [
+        {},
+        { nome: "Escreva o nome da opção." },
+        { preco: "Digite um preço válido, como 4,00." },
+        { nome: "Escreva o nome da opção." },
+      ],
+    });
+    expect(errosDe({ opcoes: [opcao({ nome: "a".repeat(61) })] })?.opcoes).toEqual([
+      { nome: "Use no máximo 60 letras." },
+    ]);
+  });
+
+  it("não quebra com dados de tipo errado", () => {
+    expect(validarGrupo(null).ok).toBe(false);
+    expect(validarGrupo({ nome: 5, maximo: {}, opcoes: [5] } as never).ok).toBe(false);
+  });
+});
+
+describe("grupos", () => {
+  it("grupo inválido nem chega ao banco", async () => {
+    expect(await salvarGrupo(null, { ...grupoCerto, nome: "" })).toEqual({
+      ok: false,
+      erros: { nome: "Escreva o nome do grupo." },
+    });
+    expect((await salvarGrupo("abc", grupoCerto)).ok).toBe(false);
+    expect((await excluirGrupo("abc")).ok).toBe(false);
+    expect((await mudarOpcaoDisponivel(OPCAO, "sim" as never)).ok).toBe(false);
+    expect(passos).toEqual([]);
+  });
+
+  it("recusa do banco vira aviso, sem detalhe interno", async () => {
+    respostas.push({ error: { code: "P0002", message: "segredo" } });
+    expect(await salvarGrupo(GRUPO, grupoCerto)).toEqual({
+      ok: false,
+      erros: {},
+      geral: "Não consegui salvar. Tente de novo.",
+    });
+  });
+
+  it("descer troca de lugar com o de baixo", async () => {
+    respostas.push({
+      data: [
+        { id: GRUPO, ordem: 0 },
+        { id: GRUPO_2, ordem: 1 },
+      ],
+    });
+    expect(await moverGrupo(GRUPO, "descer")).toEqual({ ok: true });
+    expect(passos.every(({ alvo }) => alvo === "grupos_opcoes")).toBe(true);
+    expect(filtros(1)).toEqual([["id", GRUPO_2], ["loja_id", LOJA]]);
+    expect(filtros(2)).toEqual([["id", GRUPO], ["loja_id", LOJA]]);
+    expect(enviados("update")).toEqual([{ ordem: 0 }, { ordem: 1 }]);
+  });
+
+  it("o produto é salvo junto com os grupos marcados", async () => {
+    expect(await salvarProduto(PRODUTO, certo, null, [GRUPO, GRUPO_2])).toEqual({
+      ok: true,
+    });
+    expect(enviados("rpc")).toEqual([
+      expect.objectContaining({ p_grupos: [GRUPO, GRUPO_2] }),
+    ]);
+  });
+
+  it.each([["abc"], [["abc"]], [[null]], [{}]])(
+    "grupos mal formados não chegam ao banco: %j",
+    async (grupos) => {
+      const resposta = await salvarProduto(PRODUTO, certo, null, grupos as never);
+      expect(resposta.ok).toBe(false);
+      expect(passos).toEqual([]);
+    },
+  );
+
+  it.each([
+    ["produto_grupos_grupo_fkey", "grupos"],
+    ["produtos_categoria_fkey", "categoriaId"],
+  ])("ligação recusada por %s avisa em %s e apaga só a foto nova", async (nome, campo) => {
+    respostas.push(
+      { data: { foto_caminho: FOTO_ANTIGA } },
+      {},
+      { error: { code: "23503", message: `violates foreign key constraint "${nome}"` } },
+    );
+    const resposta = await salvarProduto(PRODUTO, certo, jpeg(), [GRUPO]);
+    expect(resposta.ok ? [] : Object.keys(resposta.erros)).toEqual([campo]);
+    expect(enviados("remove")).toEqual([enviados("upload")]);
+  });
+});
+
 describe("foto", () => {
   it("se o envio falhar, avisa no campo e não mexe no banco nem na foto antiga", async () => {
     respostas.push(
@@ -221,7 +398,7 @@ describe("foto", () => {
       ok: false,
       erros: { foto: "Não consegui enviar a foto. Tente de novo." },
     });
-    expect(enviados("update")).toEqual([]);
+    expect(enviados("rpc")).toEqual([]);
     expect(enviados("remove")).toEqual([]);
   });
 
@@ -246,13 +423,13 @@ describe("foto", () => {
 
     const [caminho] = enviados("upload");
     expect(caminho).toMatch(new RegExp(`^${LOJA}/[0-9a-f-]{36}$`));
-    expect(enviados("update")).toEqual([
-      expect.objectContaining({ foto_caminho: caminho }),
+    expect(enviados("rpc")).toEqual([
+      expect.objectContaining({ p_foto_caminho: caminho }),
     ]);
     expect(passos.map(({ alvo }) => alvo)).toEqual([
       "produtos",
       "fotos:produtos",
-      "produtos",
+      "salvar_produto",
       "fotos:produtos",
     ]);
     expect(enviados("remove")).toEqual([[FOTO_ANTIGA]]);

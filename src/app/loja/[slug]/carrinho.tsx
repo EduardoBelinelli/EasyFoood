@@ -1,8 +1,13 @@
 "use client";
 
 import { Campo } from "@/app/painel/cardapio/campo";
+import { EscolhasItem } from "@/componentes/escolhas-item";
 import { Janela } from "@/componentes/janela";
-import { MAXIMO_OBSERVACAO, type ItemCarrinho } from "@/lib/carrinho";
+import {
+  MAXIMO_OBSERVACAO,
+  REFAZER_ESCOLHAS,
+  type ItemCarrinho,
+} from "@/lib/carrinho";
 import { centavosParaTexto } from "@/lib/dinheiro";
 import { traduzirRecusa } from "@/lib/pedido";
 import { Quantidade } from "./quantidade";
@@ -10,13 +15,15 @@ import type { useCarrinho } from "./usar-carrinho";
 
 type Props = {
   carrinho: ReturnType<typeof useCarrinho>;
+  aoEditar: (posicao: number) => void;
   aoContinuar: () => void;
   aoFechar: () => void;
 };
 
-export function Carrinho({ carrinho, aoContinuar, aoFechar }: Props) {
+export function Carrinho({ carrinho, aoEditar, aoContinuar, aoFechar }: Props) {
   const { linhas, itens, subtotal, mudar } = carrinho;
   const esgotado = linhas.find(({ produto }) => !produto.disponivel);
+  const impedido = Boolean(esgotado) || linhas.some(({ refazer }) => refazer);
 
   function mudarItem(posicao: number, parte: Partial<ItemCarrinho>) {
     mudar(itens.map((item, i) => (i === posicao ? { ...item, ...parte } : item)));
@@ -27,19 +34,28 @@ export function Carrinho({ carrinho, aoContinuar, aoFechar }: Props) {
       <div className="flex flex-col gap-4">
         {linhas.length === 0 && <p>Seu carrinho está vazio.</p>}
         <ul className="flex flex-col gap-4">
-          {linhas.map(({ item, produto }, posicao) => (
+          {linhas.map(({ item, produto, escolhas, preco, refazer }, posicao) => (
             <li
               key={posicao}
               className="flex flex-col gap-2 border-b border-stone-200 pb-4"
             >
               <div className="flex justify-between gap-3 font-medium">
-                <span className="min-w-0 wrap-anywhere">{produto.nome}</span>
+                <span className="min-w-0 wrap-anywhere">
+                  {produto.nome}
+                  <EscolhasItem escolhas={escolhas} />
+                </span>
                 <span className="shrink-0">
-                  {centavosParaTexto(produto.preco_centavos * item.quantidade)}
+                  {centavosParaTexto(preco * item.quantidade)}
                 </span>
               </div>
-              {!produto.disponivel && (
+              {!produto.disponivel ? (
                 <p className="font-medium text-red-700">Esgotado</p>
+              ) : (
+                refazer && (
+                  <p role="alert" className="font-medium text-red-700">
+                    {REFAZER_ESCOLHAS}
+                  </p>
+                )
               )}
               <Campo rotulo="Observação">
                 {(props) => (
@@ -55,20 +71,31 @@ export function Carrinho({ carrinho, aoContinuar, aoFechar }: Props) {
                   />
                 )}
               </Campo>
-              <div className="flex items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <Quantidade
                   nome={produto.nome}
                   valor={item.quantidade}
                   aoMudar={(quantidade) => mudarItem(posicao, { quantidade })}
                 />
-                <button
-                  type="button"
-                  className="botao-leve"
-                  aria-label={`Remover ${produto.nome}`}
-                  onClick={() => mudar(itens.filter((_, i) => i !== posicao))}
-                >
-                  Remover
-                </button>
+                <div className="flex">
+                  <button
+                    type="button"
+                    className="botao-leve disabled:opacity-40"
+                    aria-label={`Editar ${produto.nome}`}
+                    disabled={!produto.disponivel}
+                    onClick={() => aoEditar(posicao)}
+                  >
+                    Editar
+                  </button>
+                  <button
+                    type="button"
+                    className="botao-leve"
+                    aria-label={`Remover ${produto.nome}`}
+                    onClick={() => mudar(itens.filter((_, i) => i !== posicao))}
+                  >
+                    Remover
+                  </button>
+                </div>
               </div>
             </li>
           ))}
@@ -90,7 +117,7 @@ export function Carrinho({ carrinho, aoContinuar, aoFechar }: Props) {
             <button
               type="button"
               className="botao"
-              disabled={Boolean(esgotado)}
+              disabled={impedido}
               onClick={aoContinuar}
             >
               Continuar

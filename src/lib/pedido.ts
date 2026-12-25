@@ -63,6 +63,10 @@ export function traduzirRecusa(recusa: { erro?: string; nome?: string }): string
       return "A loja fechou agora há pouco.";
     case "produto_esgotado":
       return `“${recusa.nome}” esgotou. Remova do carrinho para continuar.`;
+    case "opcao_esgotada":
+      return `“${recusa.nome}” esgotou. Escolha outra opção.`;
+    case "opcoes_invalidas":
+      return `As opções de “${recusa.nome}” mudaram. Escolha de novo.`;
     case "produto_nao_encontrado":
       return "Um item saiu do cardápio. Confira o novo total.";
     case "total_mudou":

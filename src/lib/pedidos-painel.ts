@@ -2,6 +2,7 @@ import "server-only";
 import { exigirLoja } from "./acesso";
 import type { Etapa } from "./etapas";
 import { inicioDoDia } from "./horario";
+import type { Escolha } from "./opcoes";
 import { criarClienteServidor } from "./supabase/servidor";
 
 export type PedidoPainel = {
@@ -18,7 +19,12 @@ export type PedidoPainel = {
   total_centavos: number;
   pago_em: string;
   atualizado_em: string;
-  pedido_itens: { nome: string; quantidade: number; observacao: string }[];
+  pedido_itens: {
+    nome: string;
+    quantidade: number;
+    observacao: string;
+    opcoes: Escolha[];
+  }[];
 };
 
 /** "agora" é a hora do servidor, para o relógio errado de um aparelho não atrapalhar. */
@@ -33,7 +39,7 @@ export async function buscarPedidosDaLoja(): Promise<ListaPedidos> {
   const { data, error } = await supabase
     .from("pedidos")
     .select(
-      "id, numero, status, tipo, cliente_nome, cliente_telefone, endereco_entrega, observacao, subtotal_centavos, taxa_entrega_centavos, total_centavos, pago_em, atualizado_em, pedido_itens(nome, quantidade, observacao)",
+      "id, numero, status, tipo, cliente_nome, cliente_telefone, endereco_entrega, observacao, subtotal_centavos, taxa_entrega_centavos, total_centavos, pago_em, atualizado_em, pedido_itens(nome, quantidade, observacao, opcoes)",
     )
     .eq("loja_id", loja.id)
     .eq("pagamento_status", "pago")

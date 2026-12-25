@@ -8,10 +8,12 @@ import {
   type Categoria,
   type DigitadoProduto,
   type ErrosProduto,
+  type Grupo,
   type Produto,
 } from "@/lib/cardapio";
 import { centavosParaTexto, textoParaCentavos } from "@/lib/dinheiro";
 import { enderecoFoto, ERRO_FORMATO_FOTO, TIPOS_FOTO } from "@/lib/foto";
+import { regraDoGrupo } from "@/lib/opcoes";
 import { reduzirFoto } from "@/lib/reduzir-foto";
 import { ERRO_SALVAR } from "../loja/mensagens";
 import { salvarProduto } from "./acoes";
@@ -21,16 +23,31 @@ import { FotoProduto } from "@/componentes/foto-produto";
 type Props = {
   produto: Produto | null;
   categorias: Categoria[];
+  grupos: Grupo[];
   aoFechar: () => void;
 };
 
-export function FormularioProduto({ produto, categorias, aoFechar }: Props) {
+export function usaGrupo(produto: Produto, grupo: Grupo): boolean {
+  return grupo.produto_grupos.some(({ produto_id }) => produto_id === produto.id);
+}
+
+export function FormularioProduto({
+  produto,
+  categorias,
+  grupos,
+  aoFechar,
+}: Props) {
   const [campos, setCampos] = useState<DigitadoProduto>({
     nome: produto?.nome ?? "",
     descricao: produto?.descricao ?? "",
     preco: produto ? centavosParaTexto(produto.preco_centavos) : "",
     categoriaId: produto?.categoria_id ?? "",
   });
+  const [marcados, setMarcados] = useState(() =>
+    grupos
+      .filter((grupo) => produto && usaGrupo(produto, grupo))
+      .map(({ id }) => id),
+  );
   const [foto, setFoto] = useState<{ arquivo: File; previa: string } | null>(null);
   const [preparando, setPreparando] = useState(false);
   const [erros, setErros] = useState<ErrosProduto>({});
@@ -85,6 +102,8 @@ export function FormularioProduto({ produto, categorias, aoFechar }: Props) {
           produto?.id ?? null,
           digitado,
           foto?.arquivo ?? null,
+          // Deixa de fora um grupo excluído com a janela aberta.
+          grupos.map(({ id }) => id).filter((id) => marcados.includes(id)),
         );
         if (resposta.ok) {
           aoFechar();
@@ -207,6 +226,43 @@ export function FormularioProduto({ produto, categorias, aoFechar }: Props) {
               {erros.foto}
             </p>
           </div>
+
+          <fieldset className="min-w-0">
+            <legend className="font-medium">Adicionais e opções</legend>
+            {grupos.length === 0 && (
+              <p className="text-stone-600">Você ainda não criou grupos.</p>
+            )}
+            {grupos.map((grupo) => (
+              <label
+                key={grupo.id}
+                className="flex min-h-11 cursor-pointer items-center gap-3 py-1"
+              >
+                <input
+                  type="checkbox"
+                  className="size-5 shrink-0 accent-destaque"
+                  checked={marcados.includes(grupo.id)}
+                  onChange={(e) =>
+                    setMarcados(
+                      e.target.checked
+                        ? [...marcados, grupo.id]
+                        : marcados.filter((id) => id !== grupo.id),
+                    )
+                  }
+                />
+                <span className="min-w-0 wrap-anywhere">
+                  {grupo.nome}
+                  <span className="block text-sm text-stone-600">
+                    {regraDoGrupo(grupo)}
+                  </span>
+                </span>
+              </label>
+            ))}
+            {erros.grupos && (
+              <p role="alert" className="text-sm text-red-700">
+                {erros.grupos}
+              </p>
+            )}
+          </fieldset>
         </fieldset>
 
         {erroGeral && (

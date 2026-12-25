@@ -1,34 +1,26 @@
 "use client";
 
-import { unstable_rethrow } from "next/navigation";
-import { useOptimistic, useState, useTransition } from "react";
+import { useOptimistic } from "react";
 import type { Produto } from "@/lib/cardapio";
 import { centavosParaTexto } from "@/lib/dinheiro";
 import { enderecoFoto } from "@/lib/foto";
-import { ERRO_SALVAR } from "../loja/mensagens";
-import { excluirProduto, mudarDisponivel, type Resultado } from "./acoes";
+import { excluirProduto, mudarDisponivel } from "./acoes";
 import { FotoProduto } from "@/componentes/foto-produto";
+import { Interruptor } from "./interruptor";
+import { useAcao } from "./usar-acao";
 
-type Props = { produto: Produto; aoEditar: () => void };
+type Props = {
+  produto: Produto;
+  /** Nomes dos grupos que ele usa. */
+  grupos: string[];
+  aoEditar: () => void;
+};
 
-export function LinhaProduto({ produto, aoEditar }: Props) {
+export function LinhaProduto({ produto, grupos, aoEditar }: Props) {
   // Se a gravação falhar, o valor volta sozinho para o que está no banco.
   const [disponivel, mostrar] = useOptimistic(produto.disponivel);
-  const [erro, setErro] = useState("");
-  const [salvando, iniciar] = useTransition();
-
-  function executar(acao: () => Promise<Resultado>) {
-    setErro("");
-    iniciar(async () => {
-      try {
-        const resposta = await acao();
-        if (!resposta.ok) setErro(resposta.erro);
-      } catch (falha) {
-        unstable_rethrow(falha);
-        setErro(ERRO_SALVAR);
-      }
-    });
-  }
+  const { erro, salvando, executar } = useAcao();
+  const texto = disponivel ? "Disponível" : "Esgotado";
 
   function alternar() {
     const novo = !produto.disponivel;
@@ -52,26 +44,18 @@ export function LinhaProduto({ produto, aoEditar }: Props) {
       <div className="min-w-0 flex-1">
         <p className="font-medium wrap-anywhere">{produto.nome}</p>
         <p className="text-stone-600">{centavosParaTexto(produto.preco_centavos)}</p>
+        {grupos.length > 0 && (
+          <p className="text-sm text-stone-600 wrap-anywhere">{grupos.join(", ")}</p>
+        )}
         <div className="flex flex-wrap items-center gap-x-2">
-          <button
-            type="button"
-            role="switch"
-            aria-checked={disponivel}
-            aria-label={`${produto.nome}: ${disponivel ? "Disponível" : "Esgotado"}`}
-            disabled={salvando}
-            onClick={alternar}
-            className="mr-auto flex min-h-11 items-center gap-2 font-medium"
-          >
-            <span
-              aria-hidden
-              className={`flex h-7 w-12 items-center rounded-full p-1 ${
-                disponivel ? "justify-end bg-green-700" : "justify-start bg-stone-500"
-              }`}
-            >
-              <span className="size-5 rounded-full bg-white" />
-            </span>
-            {disponivel ? "Disponível" : "Esgotado"}
-          </button>
+          <Interruptor
+            ligado={disponivel}
+            texto={texto}
+            rotulo={`${produto.nome}: ${texto}`}
+            desativado={salvando}
+            aoTocar={alternar}
+            className="mr-auto"
+          />
           <div className="-ml-4 flex sm:ml-0">
             <button
               type="button"

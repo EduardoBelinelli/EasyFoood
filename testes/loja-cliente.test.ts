@@ -5,6 +5,7 @@ import {
   adicionarItem,
   lerCarrinho,
   montarCarrinho,
+  substituirItem,
   type ItemCarrinho,
 } from "@/lib/carrinho";
 import { idValido } from "@/lib/cardapio";
@@ -17,6 +18,8 @@ const CATEGORIA = "30000000-0000-4000-8000-000000000003";
 const PRODUTO = "40000000-0000-4000-8000-000000000005";
 const PRODUTO_2 = "40000000-0000-4000-8000-000000000006";
 const CODIGO = "50000000-0000-4000-8000-000000000007";
+const BACON = "80000000-0000-4000-8000-000000000011";
+const QUEIJO = "80000000-0000-4000-8000-000000000012";
 const CHAVE = "60000000-0000-4000-8000-000000000008";
 
 type Resposta = { data?: unknown; error?: { code?: string; message: string } };
@@ -53,6 +56,7 @@ const item = (mudanca: Partial<ItemCarrinho> = {}): ItemCarrinho => ({
   produtoId: PRODUTO,
   quantidade: 1,
   observacao: "",
+  opcoes: [],
   ...mudanca,
 });
 const digitado = {
@@ -124,6 +128,96 @@ describe("carrinho", () => {
     ];
     expect(lerCarrinho(JSON.stringify(guardado))).toEqual([item()]);
   });
+
+  it("carrinho antigo, sem opcoes, continua valendo", () => {
+    const antigo = '[{"produtoId":"' + PRODUTO + '","quantidade":2,"observacao":"x"}]';
+    expect(lerCarrinho(antigo)).toEqual([item({ quantidade: 2, observacao: "x" })]);
+    expect(montarCarrinho(lerCarrinho(antigo), produtos).linhas[0].refazer).toBe(false);
+  });
+
+  it.each([["a"], [["a"]], [[null]], [{}], [null], [[BACON, BACON]], [Array(301).fill(BACON)]])(
+    "opcoes inválidas descartam o item: %#",
+    (opcoes) => {
+      expect(lerCarrinho(JSON.stringify([{ ...item(), opcoes }]))).toEqual([]);
+    },
+  );
+
+  it("junta opções iguais em qualquer ordem; diferentes ficam separadas", () => {
+    let itens = adicionarItem([], item({ opcoes: [BACON, QUEIJO] }));
+    itens = adicionarItem(itens, item({ opcoes: [QUEIJO, BACON] }));
+    itens = adicionarItem(itens, item({ opcoes: [BACON] }));
+    itens = adicionarItem(itens, item({ opcoes: [QUEIJO] }));
+    itens = adicionarItem(itens, item());
+    expect(itens.map(({ quantidade, opcoes }) => [quantidade, opcoes])).toEqual([
+      [2, [BACON, QUEIJO]],
+      [1, [BACON]],
+      [1, [QUEIJO]],
+      [1, []],
+    ]);
+  });
+
+  it("editar troca a linha no lugar, ou junta se ficou igual a outra", () => {
+    const itens = [item({ opcoes: [BACON] }), item(), item({ produtoId: PRODUTO_2 })];
+    const novo = item({ opcoes: [QUEIJO], quantidade: 3, observacao: " x " });
+    expect(substituirItem(itens, 1, novo)).toEqual([
+      itens[0],
+      { ...novo, observacao: "x" },
+      itens[2],
+    ]);
+    expect(substituirItem(itens, 1, item({ opcoes: [BACON], quantidade: 2 }))).toEqual([
+      item({ opcoes: [BACON], quantidade: 3 }),
+      itens[2],
+    ]);
+    expect(substituirItem(itens, 0, itens[0])).toEqual(itens);
+    // A linha sumiu enquanto era editada: nada do que foi escolhido se perde.
+    expect(substituirItem([], 0, novo)).toHaveLength(1);
+  });
+
+  describe("com opções", () => {
+    const grupo = (mudanca: object = {}, bacon: object = {}) => ({
+      id: LOJA,
+      nome: "Adicionais",
+      minimo: 0,
+      maximo: 2,
+      opcoes: [
+        { id: BACON, nome: "Bacon", preco_centavos: 400, disponivel: true, ...bacon },
+        { id: QUEIJO, nome: "Queijo", preco_centavos: 300, disponivel: true },
+      ],
+      ...mudanca,
+    });
+    const linha = (opcoes: string[], ...grupos: ReturnType<typeof grupo>[]) => {
+      const itens = [item({ quantidade: 2, opcoes })];
+      const carrinho = montarCarrinho(itens, [{ ...produtos[0], grupos }]);
+      return { ...carrinho.linhas[0], subtotal: carrinho.subtotal };
+    };
+
+    it("soma as opções com o preço do cardápio", () => {
+      expect(linha([QUEIJO, BACON], grupo())).toMatchObject({
+        preco: 1990,
+        subtotal: 3980,
+        refazer: false,
+        escolhas: [
+          { grupo: "Adicionais", nome: "Bacon" },
+          { grupo: "Adicionais", nome: "Queijo" },
+        ],
+      });
+    });
+
+    it.each([
+      ["esgotou", [BACON], grupo({}, { disponivel: false })],
+      ["saiu do cardápio", [PRODUTO_2, QUEIJO], grupo()],
+      ["falta uma obrigatória", [], grupo({ minimo: 1 })],
+      ["o limite diminuiu", [BACON, QUEIJO], grupo({ maximo: 1 })],
+    ])("pede para escolher de novo e guarda a escolha: %s", (_nome, opcoes, atual) => {
+      const resultado = linha(opcoes, atual);
+      expect(resultado.refazer).toBe(true);
+      expect(resultado.item.opcoes).toEqual(opcoes);
+    });
+
+    it("produto que perdeu o grupo também pede", () => {
+      expect(linha([BACON])).toMatchObject({ refazer: true, preco: 1290 });
+    });
+  });
 });
 
 describe("validarPedido", () => {
@@ -172,6 +266,14 @@ describe("traduzirRecusa", () => {
       { erro: "produto_esgotado", nome: "X-Burger" },
       "“X-Burger” esgotou. Remova do carrinho para continuar.",
     ],
+    [
+      { erro: "opcao_esgotada", nome: "Bacon" },
+      "“Bacon” esgotou. Escolha outra opção.",
+    ],
+    [
+      { erro: "opcoes_invalidas", nome: "X-Burger" },
+      "As opções de “X-Burger” mudaram. Escolha de novo.",
+    ],
     [{ erro: "total_mudou" }, "O preço de um item mudou. Confira o novo total."],
     [{ erro: "itens_invalidos" }, "Não consegui enviar o pedido. Tente de novo."],
     [{}, "Não consegui enviar o pedido. Tente de novo."],
@@ -204,9 +306,21 @@ describe("enviarPedido", () => {
       p_tipo: "retirada",
       p_endereco: "",
       p_observacao: "",
-      p_itens: [{ produto_id: PRODUTO, quantidade: 2, observacao: "" }],
+      p_itens: [{ produto_id: PRODUTO, quantidade: 2, observacao: "", opcoes: [] }],
       p_total_visto: 2580,
     });
+  });
+
+  it("das opções, só os ids chegam ao banco", async () => {
+    const adulterado = { ...item({ opcoes: [BACON] }), precos: [1], escolhas: [{ preco: 1 }] };
+    expect((await enviar([adulterado])).ok).toBe(true);
+    expect(rpc.mock.lastCall?.[1].p_itens).toEqual([
+      { produto_id: PRODUTO, quantidade: 1, observacao: "", opcoes: [BACON] },
+    ]);
+    rpc.mockClear();
+    const comPreco = { ...item(), opcoes: [{ id: BACON, preco_centavos: 1 }] };
+    expect((await enviar([comPreco])).ok).toBe(false);
+    expect(rpc).not.toHaveBeenCalled();
   });
 
   it("repetir o envio manda a mesma chave e recebe o mesmo pedido", async () => {
@@ -314,6 +428,9 @@ describe("campos devolvidos ao cliente", () => {
     quantidade: 1,
     preco_unitario_centavos: 1290,
     observacao: "sem sal",
+    opcoes: [
+      { grupo: "Adicionais", nome: "Bacon", preco_centavos: 400, opcao_id: BACON },
+    ],
   };
   const visivel = {
     numero: 12,
@@ -323,7 +440,13 @@ describe("campos devolvidos ao cliente", () => {
     taxaEntregaCentavos: 500,
     totalCentavos: 1790,
     itens: [
-      { nome: "X-Burger", quantidade: 1, precoCentavos: 1290, observacao: "sem sal" },
+      {
+        nome: "X-Burger",
+        quantidade: 1,
+        precoCentavos: 1290,
+        observacao: "sem sal",
+        opcoes: [{ grupo: "Adicionais", nome: "Bacon" }],
+      },
     ],
     loja: { nome: "X-Tudo", telefone: null },
   };
@@ -352,6 +475,20 @@ describe("campos devolvidos ao cliente", () => {
         },
       ],
     };
+    const opcao = { id: BACON, nome: "Bacon", preco_centavos: 400, disponivel: true };
+    const grupo = { id: CHAVE, nome: "Adicionais", minimo: 0, maximo: 2 };
+    respostas.grupos_opcoes = {
+      data: [
+        {
+          ...grupo,
+          loja_id: LOJA,
+          ordem: 0,
+          opcoes: [{ ...opcao, loja_id: LOJA, grupo_id: CHAVE, ordem: 0 }],
+          produto_grupos: [{ produto_id: PRODUTO }],
+        },
+        { ...grupo, id: CODIGO, opcoes: [opcao], produto_grupos: [] },
+      ],
+    };
     expect(await buscarCardapio("x-tudo")).toEqual({
       nome: "X-Tudo",
       slug: "x-tudo",
@@ -370,11 +507,25 @@ describe("campos devolvidos ao cliente", () => {
               preco_centavos: 1290,
               disponivel: true,
               foto: `http://supabase.invalid/storage/v1/object/public/produtos/${LOJA}/foto`,
+              grupos: [{ ...grupo, opcoes: [opcao] }],
             },
           ],
         },
       ],
     });
+    expect(comandos).toContainEqual(["grupos_opcoes.eq", "loja_id", LOJA]);
+
+    // Obrigatório sem nenhuma opção disponível: o produto aparece esgotado.
+    respostas.grupos_opcoes.data = [
+      {
+        ...grupo,
+        minimo: 1,
+        opcoes: [{ ...opcao, disponivel: false }],
+        produto_grupos: [{ produto_id: PRODUTO }],
+      },
+    ];
+    const esgotado = await buscarCardapio("x-tudo");
+    expect(esgotado?.categorias[0].produtos[0].disponivel).toBe(false);
   });
 
   it("pedido: sem dados pessoais, na página e na consulta repetida", async () => {

@@ -1,7 +1,8 @@
 import "server-only";
 import { cache } from "react";
-import { idValido } from "./cardapio";
+import { idValido, type Grupo } from "./cardapio";
 import { enderecoFoto } from "./foto";
+import { faltaOpcao, type Escolha, type GrupoCliente } from "./opcoes";
 import type { TipoPedido } from "./pedido";
 import { slugValido } from "./slug";
 import { criarClienteSecreto } from "./supabase/secreta";
@@ -14,8 +15,10 @@ export type ProdutoCliente = {
   nome: string;
   descricao: string;
   preco_centavos: number;
+  /** Falso também quando um grupo obrigatório está sem opção disponível. */
   disponivel: boolean;
   foto: string | null;
+  grupos: GrupoCliente[];
 };
 
 export type CardapioCliente = {
@@ -40,7 +43,7 @@ export const buscarCardapio = cache(
     if (error) throw new Error(`Falha ao ler a loja: ${error.message}`);
     if (!loja) return null;
 
-    const [categorias, produtos] = await Promise.all([
+    const [categorias, produtos, grupos] = await Promise.all([
       supabase
         .from("categorias")
         .select("id, nome")
@@ -55,9 +58,40 @@ export const buscarCardapio = cache(
         .eq("loja_id", loja.id)
         .order("ordem")
         .order("criado_em"),
+      supabase
+        .from("grupos_opcoes")
+        .select(
+          "id, nome, minimo, maximo, opcoes(id, nome, preco_centavos, disponivel), produto_grupos(produto_id)",
+        )
+        .eq("loja_id", loja.id)
+        .order("ordem")
+        .order("id")
+        .order("ordem", { referencedTable: "opcoes" })
+        .order("id", { referencedTable: "opcoes" })
+        .overrideTypes<Grupo[], { merge: false }>(),
     ]);
-    const falha = categorias.error ?? produtos.error;
+    const falha = categorias.error ?? produtos.error ?? grupos.error;
     if (falha) throw new Error(`Falha ao ler o cardápio: ${falha.message}`);
+
+    const gruposDaLoja = (grupos.data ?? []).map((grupo) => ({
+      usadoEm: new Set(grupo.produto_grupos.map(({ produto_id }) => produto_id)),
+      grupo: {
+        id: grupo.id,
+        nome: grupo.nome,
+        minimo: grupo.minimo,
+        maximo: grupo.maximo,
+        opcoes: grupo.opcoes.map(({ id, nome, preco_centavos, disponivel }) => ({
+          id,
+          nome,
+          preco_centavos,
+          disponivel,
+        })),
+      },
+    }));
+    const gruposDoProduto = (id: string): GrupoCliente[] =>
+      gruposDaLoja
+        .filter(({ usadoEm }) => usadoEm.has(id))
+        .map(({ grupo }) => grupo);
 
     return {
       nome: loja.nome,
@@ -71,14 +105,18 @@ export const buscarCardapio = cache(
           nome,
           produtos: (produtos.data ?? [])
             .filter((produto) => produto.categoria_id === id)
-            .map((produto) => ({
-              id: produto.id,
-              nome: produto.nome,
-              descricao: produto.descricao,
-              preco_centavos: produto.preco_centavos,
-              disponivel: produto.disponivel,
-              foto: produto.foto_caminho && enderecoFoto(produto.foto_caminho),
-            })),
+            .map((produto) => {
+              const grupos = gruposDoProduto(produto.id);
+              return {
+                id: produto.id,
+                nome: produto.nome,
+                descricao: produto.descricao,
+                preco_centavos: produto.preco_centavos,
+                disponivel: produto.disponivel && !faltaOpcao(grupos),
+                foto: produto.foto_caminho && enderecoFoto(produto.foto_caminho),
+                grupos,
+              };
+            }),
         }))
         .filter((categoria) => categoria.produtos.length > 0),
     };
@@ -97,6 +135,7 @@ export type PedidoCliente = {
     quantidade: number;
     precoCentavos: number;
     observacao: string;
+    opcoes: Escolha[];
   }[];
   /** O telefone só vai quando a tela pede para falar com a loja. */
   loja: { nome: string; telefone: string | null };
@@ -119,7 +158,7 @@ export async function buscarPedido(codigo: string): Promise<PedidoCliente | null
   const [itens, loja] = await Promise.all([
     supabase
       .from("pedido_itens")
-      .select("nome, quantidade, preco_unitario_centavos, observacao")
+      .select("nome, quantidade, preco_unitario_centavos, observacao, opcoes")
       .eq("pedido_id", pedido.id)
       .order("nome")
       .order("id"),
@@ -144,6 +183,7 @@ export async function buscarPedido(codigo: string): Promise<PedidoCliente | null
       quantidade: item.quantidade,
       precoCentavos: item.preco_unitario_centavos,
       observacao: item.observacao,
+      opcoes: (item.opcoes as Escolha[]).map(({ grupo, nome }) => ({ grupo, nome })),
     })),
     loja: {
       nome: loja.data?.nome,

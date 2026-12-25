@@ -4,8 +4,8 @@ Sistema para lanchonetes de bairro: o restaurante monta o cardápio e recebe ped
 
 Já está pronto:
 
-- **Painel do restaurante:** login, dados da loja, cadastro do cardápio, com fotos, e pedidos pagos chegando ao vivo, com aviso sonoro.
-- **Tela do cliente:** cardápio em `/loja/{endereço da loja}`, carrinho, pedido e acompanhamento.
+- **Painel do restaurante:** login, dados da loja, cadastro do cardápio, com fotos, adicionais e opções (como bacon, ponto da carne e tamanho), e pedidos pagos chegando ao vivo, com aviso sonoro.
+- **Tela do cliente:** cardápio em `/loja/{endereço da loja}`, com escolha de adicionais e opções, carrinho, pedido e acompanhamento.
 
 Ainda não está pronto: **o pagamento é de teste, nenhum valor é cobrado**, e cancelar um pedido não devolve o valor sozinho. O botão "Simular pagamento aprovado" só aparece com o sistema ligado por `npm run dev`. No sistema publicado, a tela mostra "Pagamento indisponível no momento."
 
@@ -22,11 +22,12 @@ Você precisa do [Node.js](https://nodejs.org) versão 22 ou mais nova e de uma 
 
 ### 2. Criar as tabelas
 
-Rode os três arquivos da pasta `sql`, um de cada vez e nesta ordem:
+Rode os quatro arquivos da pasta `sql`, um de cada vez e nesta ordem:
 
 1. `sql/001_base.sql`: tabelas e segurança.
 2. `sql/002_fotos.sql`: lugar das fotos dos produtos.
 3. `sql/003_criar_pedido.sql`: criação dos pedidos.
+4. `sql/004_adicionais.sql`: adicionais e opções dos produtos.
 
 Para cada um:
 
@@ -35,6 +36,8 @@ Para cada um:
 3. Clique em **Run**. Tem que terminar sem erro.
 
 Pode rodar de novo se precisar: eles não apagam dados.
+
+Se você já usava o sistema, rode só os arquivos que ainda não rodou, **antes** de abrir a versão nova.
 
 ### 3. Desligar o cadastro aberto
 

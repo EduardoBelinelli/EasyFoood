@@ -2,13 +2,14 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mudarEtapa } from "@/app/painel/pedidos/acoes";
+import { CartaoPedido } from "@/app/painel/pedidos/cartao-pedido";
 import { GET } from "@/app/painel/pedidos/dados/route";
 import { Acompanhamento } from "@/app/pedido/[codigo]/acompanhamento";
 import type { PedidoCliente } from "@/lib/dados-cliente";
 import { etapaDoCliente, podeMudar, type Etapa } from "@/lib/etapas";
 import { haQuantoTempo, inicioDoDia } from "@/lib/horario";
 import { acompanharPedidos } from "@/lib/pedidos-ao-vivo";
-import type { ListaPedidos } from "@/lib/pedidos-painel";
+import type { ListaPedidos, PedidoPainel } from "@/lib/pedidos-painel";
 
 const LOJA = "10000000-0000-4000-8000-000000000001";
 const PEDIDO = "50000000-0000-4000-8000-000000000007";
@@ -335,6 +336,75 @@ describe("andamento na tela do cliente", () => {
     expect(html).not.toContain("Aguardando pagamento");
     expect(html).toMatch(/aria-current="step"[^>]*>.*?Pedido recebido/);
     expect(etapaDoCliente(pedido("pago", "pronto"))).toBe(2);
+  });
+});
+
+describe("escolhas de cada item", () => {
+  const opcoes = [
+    { grupo: "Ponto da carne", nome: "Ao ponto" },
+    { grupo: "Adicionais", nome: "Bacon" },
+    { grupo: "Adicionais", nome: "Queijo extra" },
+  ];
+  const cartao = (item: object, observacao = "") =>
+    renderToStaticMarkup(
+      createElement(CartaoPedido, {
+        pedido: {
+          numero: 7,
+          status: "novo",
+          tipo: "retirada",
+          cliente_nome: "Ana",
+          observacao,
+          total_centavos: 1000,
+          pago_em: new Date(0).toISOString(),
+          pedido_itens: [
+            { nome: "X-Burger", quantidade: 1, observacao: "", opcoes: [], ...item },
+          ],
+        } as unknown as PedidoPainel,
+        agora: 0,
+        aoAbrir: () => {},
+        aoMudar: async () => {},
+      }),
+    );
+  const destaques = (html: string) =>
+    [...html.matchAll(/<span class="[^"]*bg-amber-100[^"]*">([^<]*)</g)].map(([, t]) => t);
+
+  it("cartão do painel agrupa as escolhas e destaca as observações", () => {
+    const html = cartao({ opcoes, observacao: "sem sal" }, "Troco para 50");
+    expect(html).toContain("Ponto da carne: Ao ponto<");
+    expect(html).toContain("Adicionais: Bacon, Queijo extra<");
+    expect(destaques(html)).toEqual(["Troco para 50", "sem sal"]);
+  });
+
+  it("pedido antigo, sem opções nem observação, fica como antes", () => {
+    const html = cartao({});
+    expect(html).toContain("1×</span> X-Burger</span>");
+    expect(destaques(html)).toEqual([]);
+  });
+
+  it("acompanhamento do cliente mostra as mesmas escolhas", () => {
+    const item = { nome: "X-Burger", quantidade: 1, precoCentavos: 1000, observacao: "" };
+    const inicial: PedidoCliente = {
+      numero: 1,
+      status: "novo",
+      pagamento: "pago",
+      tipo: "retirada",
+      taxaEntregaCentavos: 0,
+      totalCentavos: 1000,
+      itens: [{ ...item, opcoes }, { ...item, nome: "Antigo", opcoes: [] }],
+      loja: { nome: "X-Tudo", telefone: null },
+    };
+    const html = renderToStaticMarkup(
+      createElement(Acompanhamento, { codigo: PEDIDO, inicial, pagamento: null }),
+    );
+    expect(html).toContain("Ponto da carne: Ao ponto<");
+    expect(html).toContain("Adicionais: Bacon, Queijo extra<");
+    expect(html).toContain("1× Antigo</div>");
+  });
+
+  it("a busca do painel traz as opções", async () => {
+    await GET();
+    const [, campos] = comandos.find(([comando]) => comando === "select") ?? [];
+    expect(campos).toContain("pedido_itens(nome, quantidade, observacao, opcoes)");
   });
 });
 

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, type ReactNode } from "react";
+import { EscolhasItem } from "@/componentes/escolhas-item";
 import type { PedidoCliente } from "@/lib/dados-cliente";
 import { centavosParaTexto } from "@/lib/dinheiro";
 import { etapaDoCliente, ETAPAS_CLIENTE } from "@/lib/etapas";
@@ -131,6 +132,7 @@ export function Acompanhamento({ codigo, inicial, pagamento }: Props) {
             <li key={posicao} className="flex justify-between gap-3">
               <div className="min-w-0 wrap-anywhere">
                 {item.quantidade}× {item.nome}
+                <EscolhasItem escolhas={item.opcoes} />
                 {item.observacao && (
                   <p className="text-sm text-stone-600">{item.observacao}</p>
                 )}

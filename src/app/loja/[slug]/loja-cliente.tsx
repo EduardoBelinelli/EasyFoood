@@ -2,9 +2,10 @@
 
 import { useMemo, useRef, useState } from "react";
 import { FotoProduto } from "@/componentes/foto-produto";
-import { adicionarItem, MAXIMO_LINHAS } from "@/lib/carrinho";
+import { adicionarItem, MAXIMO_LINHAS, substituirItem } from "@/lib/carrinho";
 import type { CardapioCliente, ProdutoCliente } from "@/lib/dados-cliente";
 import { centavosParaTexto } from "@/lib/dinheiro";
+import { menorPreco } from "@/lib/opcoes";
 import { novaChaveEnvio, type DigitadoPedido } from "@/lib/pedido";
 import { Carrinho } from "./carrinho";
 import { DetalhesProduto } from "./detalhes-produto";
@@ -12,6 +13,12 @@ import { Finalizar } from "./finalizar";
 import { useCarrinho } from "./usar-carrinho";
 
 const FECHADA = "Estamos fechados agora.";
+
+function precoNaLista({ preco_centavos, grupos }: ProdutoCliente): string {
+  const menor = menorPreco(preco_centavos, grupos);
+  const texto = centavosParaTexto(menor);
+  return menor > preco_centavos ? `A partir de ${texto}` : texto;
+}
 
 export function LojaCliente({ cardapio }: { cardapio: CardapioCliente }) {
   const { aberta, categorias } = cardapio;
@@ -21,7 +28,10 @@ export function LojaCliente({ cardapio }: { cardapio: CardapioCliente }) {
   );
   const carrinho = useCarrinho(cardapio.slug, produtos);
   const [janela, setJanela] = useState<
-    ProdutoCliente | "carrinho" | "finalizar" | null
+    | { produto: ProdutoCliente; editando?: number } // a posição no carrinho
+    | "carrinho"
+    | "finalizar"
+    | null
   >(null);
   // Ficam aqui, e não no formulário, para sobreviver a uma ida ao carrinho.
   const [digitado, setDigitado] = useState<DigitadoPedido>({
@@ -100,7 +110,7 @@ export function LojaCliente({ cardapio }: { cardapio: CardapioCliente }) {
                       <button
                         type="button"
                         disabled={!produto.disponivel}
-                        onClick={() => setJanela(produto)}
+                        onClick={() => setJanela({ produto })}
                         className="flex w-full gap-3 py-3 text-left disabled:cursor-not-allowed disabled:opacity-60"
                       >
                         <FotoProduto src={produto.foto} lado={88} />
@@ -112,7 +122,7 @@ export function LojaCliente({ cardapio }: { cardapio: CardapioCliente }) {
                             </span>
                           )}
                           <span className="block font-semibold">
-                            {centavosParaTexto(produto.preco_centavos)}
+                            {precoNaLista(produto)}
                           </span>
                           {!produto.disponivel && (
                             <span className="block font-semibold">Esgotado</span>
@@ -145,6 +155,9 @@ export function LojaCliente({ cardapio }: { cardapio: CardapioCliente }) {
       {janela === "carrinho" && (
         <Carrinho
           carrinho={carrinho}
+          aoEditar={(editando) =>
+            setJanela({ produto: carrinho.linhas[editando].produto, editando })
+          }
           aoContinuar={() => setJanela("finalizar")}
           aoFechar={fechar}
         />
@@ -161,19 +174,34 @@ export function LojaCliente({ cardapio }: { cardapio: CardapioCliente }) {
       )}
       {typeof janela === "object" && janela && (
         <DetalhesProduto
-          produto={janela}
+          produto={janela.produto}
+          item={
+            janela.editando === undefined
+              ? undefined
+              : carrinho.itens[janela.editando]
+          }
           impedimento={
             !aberta
               ? FECHADA
-              : carrinho.linhas.length >= MAXIMO_LINHAS
+              : janela.editando === undefined &&
+                  carrinho.linhas.length >= MAXIMO_LINHAS
                 ? "Seu carrinho está cheio."
                 : null
           }
-          aoAdicionar={(item) => {
-            carrinho.mudar(adicionarItem(carrinho.itens, item));
-            fechar();
+          aoSalvar={(item) => {
+            if (janela.editando === undefined) {
+              carrinho.mudar(adicionarItem(carrinho.itens, item));
+              fechar();
+            } else {
+              carrinho.mudar(
+                substituirItem(carrinho.itens, janela.editando, item),
+              );
+              setJanela("carrinho");
+            }
           }}
-          aoFechar={fechar}
+          aoFechar={
+            janela.editando === undefined ? fechar : () => setJanela("carrinho")
+          }
         />
       )}
     </div>

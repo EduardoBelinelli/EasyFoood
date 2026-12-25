@@ -5,21 +5,22 @@ import { useState, useTransition, type ReactNode } from "react";
 import {
   ERRO_CATEGORIA_COM_PRODUTOS,
   type Categoria,
+  type Grupo,
   type Produto,
 } from "@/lib/cardapio";
 import { ERRO_SALVAR } from "../loja/mensagens";
 import { excluirCategoria, moverCategoria, type Resultado } from "./acoes";
 import { FormularioCategoria } from "./formulario-categoria";
-import { FormularioProduto } from "./formulario-produto";
+import { FormularioProduto, usaGrupo } from "./formulario-produto";
 import { LinhaProduto } from "./linha-produto";
 
 type Aberta =
   | { tipo: "categoria"; categoria: Categoria | null; antesDoProduto?: boolean }
   | { tipo: "produto"; produto: Produto | null };
 
-type Props = { categorias: Categoria[]; produtos: Produto[] };
+type Props = { categorias: Categoria[]; produtos: Produto[]; grupos: Grupo[] };
 
-export function Cardapio({ categorias, produtos }: Props) {
+export function Cardapio({ categorias, produtos, grupos }: Props) {
   const [aberta, setAberta] = useState<Aberta | null>(null);
   const fechar = () => setAberta(null);
 
@@ -67,6 +68,9 @@ export function Cardapio({ categorias, produtos }: Props) {
                 <LinhaProduto
                   key={produto.id}
                   produto={produto}
+                  grupos={grupos
+                    .filter((grupo) => usaGrupo(produto, grupo))
+                    .map(({ nome }) => nome)}
                   aoEditar={() => setAberta({ tipo: "produto", produto })}
                 />
               ))}
@@ -95,6 +99,7 @@ export function Cardapio({ categorias, produtos }: Props) {
         <FormularioProduto
           produto={aberta.produto}
           categorias={categorias}
+          grupos={grupos}
           aoFechar={fechar}
         />
       )}

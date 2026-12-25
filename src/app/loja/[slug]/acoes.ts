@@ -56,6 +56,7 @@ export async function enviarPedido(
       produto_id: item.produtoId,
       quantidade: item.quantidade,
       observacao: item.observacao,
+      opcoes: item.opcoes,
     })),
     p_total_visto: totalVisto,
   });
