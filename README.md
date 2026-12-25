@@ -1,0 +1,90 @@
+# Lanchonete
+
+Sistema para lanchonetes de bairro: o restaurante monta o cardápio e recebe pedidos num painel, e o cliente pede e paga por um link no celular.
+
+Por enquanto está pronta a base: login do restaurante, dados da loja e estrutura do painel.
+
+## Como ligar pela primeira vez
+
+Você precisa do [Node.js](https://nodejs.org) versão 22 ou mais nova e de uma conta no [Supabase](https://supabase.com). Os nomes dos menus do Supabase estão em inglês e podem mudar um pouco com o tempo.
+
+### 1. Criar o projeto no Supabase
+
+1. Entre em <https://supabase.com/dashboard> e clique em **New project**.
+2. Dê um nome, crie uma senha para o banco e guarde essa senha.
+3. Em **Region**, escolha **South America (São Paulo)**.
+4. Clique em **Create new project** e espere ficar pronto.
+
+### 2. Criar as tabelas
+
+1. No menu do projeto, abra **SQL Editor** e comece uma consulta nova.
+2. Abra o arquivo `sql/001_base.sql` desta pasta, copie tudo e cole lá.
+3. Clique em **Run**. Tem que terminar sem erro.
+
+Pode rodar de novo se precisar: ele não apaga dados.
+
+### 3. Desligar o cadastro aberto
+
+1. Abra **Authentication** e depois **Sign In / Providers**.
+2. Desligue **Allow new users to sign up** e salve.
+
+Assim, só entra quem você cadastrar.
+
+### 4. Criar o login da lanchonete
+
+1. Abra **Authentication** e depois **Users**.
+2. Clique em **Add user** e em **Create new user**.
+3. Preencha o e-mail e a senha, deixe **Auto Confirm User** marcado e confirme.
+
+Faça isso para cada lanchonete. Cada login tem uma loja só.
+
+### 5. Achar as três chaves
+
+| Nome no `.env.local` | Onde fica no Supabase |
+| --- | --- |
+| `NEXT_PUBLIC_SUPABASE_URL` | Botão **Connect**, no topo do projeto. É parecido com `https://abcdefgh.supabase.co` |
+| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | **Settings** > **API Keys**. Começa com `sb_publishable_` |
+| `SUPABASE_SECRET_KEY` | **Settings** > **API Keys**. Começa com `sb_secret_` |
+
+> **Cuidado com a `SUPABASE_SECRET_KEY`.** Quem tem essa chave lê e altera os dados de todas as lojas.
+>
+> - Nunca publique, nunca mande por mensagem e nunca suba para o GitHub.
+> - Ela nunca pode ir para o navegador: não coloque `NEXT_PUBLIC_` na frente do nome.
+> - Se ela vazar, crie outra em **API Keys** e apague a antiga.
+
+### 6. Preencher o `.env.local`
+
+1. Nesta pasta, faça uma cópia do arquivo `.env.example` com o nome `.env.local`.
+2. Cole cada valor depois do sinal de `=`, sem espaços, e salve.
+
+O `.env.local` fica só no seu computador: o Git já está avisado para ignorá-lo.
+
+### 7. Ligar
+
+Abra o terminal nesta pasta e rode:
+
+```bash
+npm install
+npm run dev
+```
+
+Abra <http://localhost:3000>, clique em **Entrar no painel** e use o login do passo 4. No primeiro acesso, o sistema pede os dados da loja.
+
+Para desligar, aperte `Ctrl + C` no terminal.
+
+## Se algo der errado
+
+- **"Falta configurar o Supabase. Veja o README."**: o `.env.local` não existe ou está incompleto. Corrija, desligue e ligue de novo.
+- **"E-mail ou senha incorretos."**: confira o usuário em **Authentication** > **Users**.
+- **"Não consegui entrar. Tente de novo."**: confira a internet e se os valores do `.env.local` estão certos.
+- **"Não consegui carregar esta página. Tente de novo."**: confira se o passo 2 terminou sem erro.
+
+## Comandos para quem programa
+
+| Comando | O que faz |
+| --- | --- |
+| `npm run dev` | Liga o sistema no computador |
+| `npm run lint` | Confere o estilo do código |
+| `npm run typecheck` | Confere os tipos |
+| `npm test` | Roda os testes, sem acessar o Supabase |
+| `npm run build` | Monta a versão de produção |

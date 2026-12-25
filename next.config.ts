@@ -1,0 +1,21 @@
+import path from "node:path";
+import type { NextConfig } from "next";
+
+// A pasta de cima (C:\Users\eduar) tem um package-lock.json solto. Sem fixar a
+// raiz aqui, o Next poderia achar que o projeto começa lá.
+const raiz = path.resolve(import.meta.dirname);
+
+const nextConfig: NextConfig = {
+  outputFileTracingRoot: raiz,
+  turbopack: {
+    root: raiz,
+    rules: {
+      "*.css": {
+        loaders: ["@tailwindcss/turbopack"],
+        as: "*.css",
+      },
+    },
+  },
+};
+
+export default nextConfig;

@@ -1,0 +1,36 @@
+@import "tailwindcss";
+
+@theme {
+  /* Cor de destaque do sistema: para trocar, mude só esta linha. */
+  --color-destaque: #c2410c;
+  --color-destaque-forte: color-mix(in oklab, var(--color-destaque) 85%, black);
+  --color-destaque-claro: color-mix(in oklab, var(--color-destaque) 10%, white);
+}
+
+@layer base {
+  body {
+    @apply bg-stone-50 text-stone-900 antialiased;
+  }
+  button:not(:disabled) {
+    cursor: pointer;
+  }
+  :focus-visible {
+    outline: 3px solid var(--color-destaque);
+    outline-offset: 2px;
+  }
+}
+
+@layer components {
+  .botao {
+    @apply inline-flex min-h-11 items-center justify-center rounded-lg bg-destaque px-5 py-2 text-base font-semibold text-white hover:bg-destaque-forte disabled:cursor-not-allowed disabled:opacity-60;
+  }
+  .botao-leve {
+    @apply inline-flex min-h-11 items-center justify-center rounded-lg px-4 py-2 text-base font-medium text-stone-700 hover:bg-stone-100;
+  }
+  .campo {
+    @apply block min-h-11 w-full min-w-0 rounded-lg border border-stone-400 bg-white px-3 py-2 text-base aria-invalid:border-red-700;
+  }
+  .cartao {
+    @apply rounded-xl border border-stone-200 bg-white p-5;
+  }
+}
