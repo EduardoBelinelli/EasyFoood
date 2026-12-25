@@ -7,7 +7,7 @@ import { centavosParaTexto } from "@/lib/dinheiro";
 import { enderecoFoto } from "@/lib/foto";
 import { ERRO_SALVAR } from "../loja/mensagens";
 import { excluirProduto, mudarDisponivel, type Resultado } from "./acoes";
-import { FotoProduto } from "./foto-produto";
+import { FotoProduto } from "@/componentes/foto-produto";
 
 type Props = { produto: Produto; aoEditar: () => void };
 

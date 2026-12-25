@@ -2,7 +2,12 @@
 
 Sistema para lanchonetes de bairro: o restaurante monta o cardápio e recebe pedidos num painel, e o cliente pede e paga por um link no celular.
 
-Por enquanto está pronta a base: login do restaurante, dados da loja e estrutura do painel.
+Já está pronto:
+
+- **Painel do restaurante:** login, dados da loja e cadastro do cardápio, com fotos.
+- **Tela do cliente:** cardápio em `/loja/{endereço da loja}`, carrinho, pedido e acompanhamento.
+
+Ainda não está pronto: o painel não mostra os pedidos recebidos, e **o pagamento é de teste, nenhum valor é cobrado**. O botão "Simular pagamento aprovado" só aparece com o sistema ligado por `npm run dev`. No sistema publicado, a tela mostra "Pagamento indisponível no momento."
 
 ## Como ligar pela primeira vez
 
@@ -17,11 +22,19 @@ Você precisa do [Node.js](https://nodejs.org) versão 22 ou mais nova e de uma 
 
 ### 2. Criar as tabelas
 
+Rode os três arquivos da pasta `sql`, um de cada vez e nesta ordem:
+
+1. `sql/001_base.sql`: tabelas e segurança.
+2. `sql/002_fotos.sql`: lugar das fotos dos produtos.
+3. `sql/003_criar_pedido.sql`: criação dos pedidos.
+
+Para cada um:
+
 1. No menu do projeto, abra **SQL Editor** e comece uma consulta nova.
-2. Abra o arquivo `sql/001_base.sql` desta pasta, copie tudo e cole lá.
+2. Abra o arquivo, copie tudo e cole lá.
 3. Clique em **Run**. Tem que terminar sem erro.
 
-Pode rodar de novo se precisar: ele não apaga dados.
+Pode rodar de novo se precisar: eles não apagam dados.
 
 ### 3. Desligar o cadastro aberto
 

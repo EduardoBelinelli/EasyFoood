@@ -16,7 +16,7 @@ import { reduzirFoto } from "@/lib/reduzir-foto";
 import { ERRO_SALVAR } from "../loja/mensagens";
 import { salvarProduto } from "./acoes";
 import { BotoesFormulario, Campo } from "./campo";
-import { FotoProduto } from "./foto-produto";
+import { FotoProduto } from "@/componentes/foto-produto";
 
 type Props = {
   produto: Produto | null;

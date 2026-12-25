@@ -1,0 +1,71 @@
+"use server";
+
+import { refresh } from "next/cache";
+import { idValido } from "@/lib/cardapio";
+import { conferirItem, MAXIMO_LINHAS, type ItemCarrinho } from "@/lib/carrinho";
+import {
+  ERRO_ENVIAR,
+  traduzirRecusa,
+  validarPedido,
+  type DigitadoPedido,
+  type ErrosPedido,
+} from "@/lib/pedido";
+import { criarClienteSecreto } from "@/lib/supabase/secreta";
+
+export type ResultadoPedido =
+  | { ok: true; codigo: string }
+  | { ok: false; erros?: ErrosPedido; geral?: string };
+
+/**
+ * Preço, taxa e total são calculados no banco, pela função criar_pedido. O
+ * totalVisto só serve para ela avisar se o cliente estava vendo outro valor.
+ */
+export async function enviarPedido(
+  slug: string,
+  chaveEnvio: string,
+  digitado: DigitadoPedido,
+  itens: ItemCarrinho[],
+  totalVisto: number,
+): Promise<ResultadoPedido> {
+  const validacao = validarPedido(digitado);
+  if (!validacao.ok) return validacao;
+  const { dados } = validacao;
+
+  const conferidos = Array.isArray(itens) ? itens.map(conferirItem) : [];
+  if (
+    typeof slug !== "string" ||
+    !idValido(chaveEnvio) ||
+    !Number.isSafeInteger(totalVisto) ||
+    conferidos.length < 1 ||
+    conferidos.length > MAXIMO_LINHAS ||
+    conferidos.includes(null)
+  ) {
+    return { ok: false, geral: ERRO_ENVIAR };
+  }
+
+  const { data, error } = await criarClienteSecreto().rpc("criar_pedido", {
+    p_slug: slug,
+    p_chave_envio: chaveEnvio,
+    p_nome: dados.nome,
+    p_telefone: dados.telefone,
+    p_email: dados.email,
+    p_tipo: dados.tipo,
+    p_endereco: dados.endereco,
+    p_observacao: dados.observacao,
+    p_itens: conferidos.filter((item) => item !== null).map((item) => ({
+      produto_id: item.produtoId,
+      quantidade: item.quantidade,
+      observacao: item.observacao,
+    })),
+    p_total_visto: totalVisto,
+  });
+  if (error) {
+    console.error("Falha ao criar o pedido:", error.code, error.message);
+    return { ok: false, geral: ERRO_ENVIAR };
+  }
+  if (!data?.codigo) {
+    refresh(); // a tela recebe os preços novos junto com o aviso
+    return { ok: false, geral: traduzirRecusa(data ?? {}) };
+  }
+  return { ok: true, codigo: data.codigo };
+}

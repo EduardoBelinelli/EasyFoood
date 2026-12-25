@@ -1,0 +1,89 @@
+export type TipoPedido = "retirada" | "entrega";
+
+/** O que o cliente digitou para finalizar, ainda sem conferir. */
+export type DigitadoPedido = {
+  nome: string;
+  telefone: string;
+  email: string;
+  tipo: TipoPedido;
+  endereco: string;
+  observacao: string;
+};
+
+export type ErrosPedido = Partial<Record<keyof DigitadoPedido, string>>;
+
+export const ERRO_ENVIAR = "Não consegui enviar o pedido. Tente de novo.";
+
+/** Recebe Partial e confere os tipos porque a ação do servidor pode ser chamada por fora da tela. */
+export function validarPedido(
+  digitado: Partial<DigitadoPedido> | null | undefined,
+): { ok: true; dados: DigitadoPedido } | { ok: false; erros: ErrosPedido } {
+  const texto = (valor: unknown) =>
+    typeof valor === "string" ? valor.trim() : "";
+
+  const nome = texto(digitado?.nome);
+  const telefone = texto(digitado?.telefone);
+  const email = texto(digitado?.email);
+  const tipo = digitado?.tipo;
+  // Na retirada, o endereço não aparece na tela e não é gravado.
+  const endereco = tipo === "entrega" ? texto(digitado?.endereco) : "";
+  const observacao = texto(digitado?.observacao);
+  const erros: ErrosPedido = {};
+
+  if (!nome) erros.nome = "Escreva seu nome.";
+  else if (nome.length > 80) erros.nome = "Use no máximo 80 letras.";
+
+  const numeros = telefone.replace(/\D/g, "").length;
+  if (!/^[\d\s()+-]+$/.test(telefone) || numeros < 10 || numeros > 13) {
+    erros.telefone = "Escreva o telefone com DDD, como (11) 91234-5678.";
+  }
+
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) {
+    erros.email = "Escreva um e-mail válido, como nome@exemplo.com.";
+  }
+
+  if (tipo !== "retirada" && tipo !== "entrega") {
+    erros.tipo = "Escolha retirar ou receber em casa.";
+  }
+  if (tipo === "entrega" && !endereco) {
+    erros.endereco = "Escreva o endereço completo.";
+  } else if (endereco.length > 200) {
+    erros.endereco = "Use no máximo 200 letras.";
+  }
+  if (observacao.length > 300) erros.observacao = "Use no máximo 300 letras.";
+
+  if (!tipo || Object.keys(erros).length > 0) return { ok: false, erros };
+  return { ok: true, dados: { nome, telefone, email, tipo, endereco, observacao } };
+}
+
+/** Troca o código de recusa da função criar_pedido por um texto para o cliente. */
+export function traduzirRecusa(recusa: { erro?: string; nome?: string }): string {
+  switch (recusa.erro) {
+    case "loja_fechada":
+      return "A loja fechou agora há pouco.";
+    case "produto_esgotado":
+      return `“${recusa.nome}” esgotou. Remova do carrinho para continuar.`;
+    case "produto_nao_encontrado":
+      return "Um item saiu do cardápio. Confira o novo total.";
+    case "total_mudou":
+      return "O preço de um item mudou. Confira o novo total.";
+    case "entrega_indisponivel":
+      return "A loja não está fazendo entregas agora. Você pode retirar no local.";
+    case "total_alto_demais":
+      return "O valor do pedido ficou alto demais. Diminua as quantidades.";
+    default:
+      return ERRO_ENVIAR;
+  }
+}
+
+/**
+ * Uuid aleatório que identifica um envio. Não usa crypto.randomUUID porque ele
+ * não existe em endereço sem HTTPS, como ao testar pelo celular na rede de casa.
+ */
+export function novaChaveEnvio(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  bytes[6] = (bytes[6] & 0x0f) | 0x40; // versão 4
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+  return hex.replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/, "$1-$2-$3-$4-$5");
+}
