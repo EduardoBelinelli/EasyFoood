@@ -1,0 +1,48 @@
+import "server-only";
+import { exigirLoja } from "./acesso";
+import type { Etapa } from "./etapas";
+import { inicioDoDia } from "./horario";
+import { criarClienteServidor } from "./supabase/servidor";
+
+export type PedidoPainel = {
+  id: string;
+  numero: number;
+  status: Etapa;
+  tipo: "retirada" | "entrega";
+  cliente_nome: string;
+  cliente_telefone: string;
+  endereco_entrega: string | null;
+  observacao: string;
+  subtotal_centavos: number;
+  taxa_entrega_centavos: number;
+  total_centavos: number;
+  pago_em: string;
+  atualizado_em: string;
+  pedido_itens: { nome: string; quantidade: number; observacao: string }[];
+};
+
+/** "agora" é a hora do servidor, para o relógio errado de um aparelho não atrapalhar. */
+export type ListaPedidos = { pedidos: PedidoPainel[]; agora: number };
+
+/** Pedidos pagos da loja logada: todos em andamento e os finalizados de hoje. */
+export async function buscarPedidosDaLoja(): Promise<ListaPedidos> {
+  const loja = await exigirLoja();
+  const supabase = await criarClienteServidor();
+  const agora = new Date();
+  // Uma consulta só: um pedido que muda de etapa no meio não aparece duas vezes.
+  const { data, error } = await supabase
+    .from("pedidos")
+    .select(
+      "id, numero, status, tipo, cliente_nome, cliente_telefone, endereco_entrega, observacao, subtotal_centavos, taxa_entrega_centavos, total_centavos, pago_em, atualizado_em, pedido_itens(nome, quantidade, observacao)",
+    )
+    .eq("loja_id", loja.id)
+    .eq("pagamento_status", "pago")
+    .or(
+      `status.in.(novo,em_preparo,pronto),atualizado_em.gte."${inicioDoDia(agora)}"`,
+    )
+    .order("pago_em")
+    .order("numero")
+    .overrideTypes<PedidoPainel[], { merge: false }>();
+  if (error) throw new Error(`Falha ao ler os pedidos: ${error.message}`);
+  return { pedidos: data, agora: agora.getTime() };
+}

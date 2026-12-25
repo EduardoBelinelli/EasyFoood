@@ -1,0 +1,264 @@
+"use client";
+
+import { unstable_rethrow } from "next/navigation";
+import {
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+} from "react";
+import { ETAPAS_ABERTAS, type Etapa } from "@/lib/etapas";
+import { acompanharPedidos, type Conexao } from "@/lib/pedidos-ao-vivo";
+import type { ListaPedidos, PedidoPainel } from "@/lib/pedidos-painel";
+import { ativarSom, ouvirSom, somLigado, tocarAviso } from "@/lib/som";
+import { criarClienteNavegador } from "@/lib/supabase/navegador";
+import { ERRO_SALVAR } from "../loja/mensagens";
+import { mudarEtapa } from "./acoes";
+import { CartaoPedido } from "./cartao-pedido";
+import { DetalhesPedido } from "./detalhes-pedido";
+
+async function buscar(): Promise<ListaPedidos | null> {
+  try {
+    const resposta = await fetch("/painel/pedidos/dados", {
+      cache: "no-store",
+      signal: AbortSignal.timeout(10_000),
+    });
+    if (resposta.redirected) {
+      window.location.assign(resposta.url); // o login venceu
+      return null;
+    }
+    return resposta.ok ? await resposta.json() : null;
+  } catch {
+    return null;
+  }
+}
+
+type Props = { lojaId: string; inicial: ListaPedidos };
+
+export function PainelPedidos({ lojaId, inicial }: Props) {
+  const [primeira] = useState(inicial);
+  const [{ pedidos, agora }, setLista] = useState(inicial);
+  const [conexao, setConexao] = useState<Conexao>("conectando");
+  const [aba, setAba] = useState<Etapa | "finalizados">("novo");
+  const [abertoId, setAbertoId] = useState<string | null>(null);
+  const [erro, setErro] = useState<{ numero: number; texto: string } | null>(null);
+  const aoVivo = useRef<ReturnType<typeof acompanharPedidos>>(null);
+  // No servidor, conta como ligado: o botão só aparece se faltar mesmo.
+  const comSom = useSyncExternalStore(ouvirSom, somLigado, () => true);
+
+  useEffect(() => {
+    const acompanhamento = acompanharPedidos({
+      supabase: criarClienteNavegador(),
+      lojaId,
+      inicial: primeira,
+      buscar,
+      aoReceber(lista, chegouNovo) {
+        setLista(lista);
+        if (chegouNovo) tocarAviso();
+      },
+      aoMudarConexao: setConexao,
+    });
+    aoVivo.current = acompanhamento;
+
+    function voltou() {
+      if (document.visibilityState === "visible") void acompanhamento.atualizar();
+    }
+    document.addEventListener("visibilitychange", voltou);
+    return () => {
+      document.removeEventListener("visibilitychange", voltou);
+      acompanhamento.encerrar();
+    };
+  }, [lojaId, primeira]);
+
+  // Entre uma busca e outra, o "há 5 min" continua andando.
+  useEffect(() => {
+    const passo = 30_000;
+    const relogio = setInterval(
+      () => setLista((antes) => ({ ...antes, agora: antes.agora + passo })),
+      passo,
+    );
+    return () => clearInterval(relogio);
+  }, []);
+
+  const naEtapa = (etapa: Etapa) =>
+    pedidos.filter((pedido) => pedido.status === etapa);
+  const finalizados = pedidos
+    .filter(({ status }) => status === "concluido" || status === "cancelado")
+    .sort((a, b) => b.atualizado_em.localeCompare(a.atualizado_em));
+  const novos = naEtapa("novo").length;
+  const aberto = pedidos.find(({ id }) => id === abertoId);
+  const vendoFinalizados = aba === "finalizados";
+
+  useEffect(() => {
+    document.title = novos > 0 ? `(${novos}) Pedidos` : "Pedidos";
+  }, [novos]);
+
+  async function mudar(pedido: PedidoPainel, para: Etapa) {
+    setErro(null);
+    let texto = "";
+    try {
+      const resposta = await mudarEtapa(pedido.id, pedido.status, para);
+      if (!resposta.ok) texto = resposta.erro;
+    } catch (falha) {
+      unstable_rethrow(falha);
+      texto = ERRO_SALVAR;
+    }
+    if (texto) setErro({ numero: pedido.numero, texto });
+    await aoVivo.current?.atualizar(true);
+  }
+
+  const cartao = (pedido: PedidoPainel) => (
+    <CartaoPedido
+      key={pedido.id}
+      pedido={pedido}
+      agora={agora}
+      aoAbrir={() => {
+        setErro(null);
+        setAbertoId(pedido.id);
+      }}
+      aoMudar={(para) => mudar(pedido, para)}
+    />
+  );
+
+  return (
+    <div data-tela-larga>
+      <div className="mb-4 flex min-h-11 flex-wrap items-center justify-between gap-2">
+        <h1 className="text-2xl font-bold">Pedidos</h1>
+        {!comSom && (
+          <button
+            type="button"
+            className="botao-leve border border-stone-400"
+            onClick={() => void ativarSom()}
+          >
+            Ativar som
+          </button>
+        )}
+      </div>
+      {conexao === "caiu" && (
+        <p
+          role="status"
+          className="mb-4 rounded-lg bg-amber-100 p-3 font-medium text-amber-950"
+        >
+          Sem conexão ao vivo. Atualizando a cada 15 segundos.
+        </p>
+      )}
+
+      <div role="group" aria-label="Etapas" className="mb-4 flex gap-1">
+        <Aba
+          className="hidden lg:block"
+          atual={!vendoFinalizados}
+          aoTocar={() => setAba("novo")}
+        >
+          Em andamento
+        </Aba>
+        {ETAPAS_ABERTAS.map(({ etapa, titulo }) => (
+          <Aba
+            key={etapa}
+            className="flex-1 lg:hidden"
+            atual={aba === etapa}
+            aoTocar={() => setAba(etapa)}
+          >
+            {titulo} ({naEtapa(etapa).length})
+          </Aba>
+        ))}
+        <Aba
+          className="flex-1 lg:flex-none"
+          atual={vendoFinalizados}
+          aoTocar={() => setAba("finalizados")}
+        >
+          Finalizados
+        </Aba>
+      </div>
+
+      {vendoFinalizados ? (
+        finalizados.length === 0 ? (
+          <p className="cartao text-stone-600">Nenhum pedido finalizado hoje.</p>
+        ) : (
+          <ul className="grid gap-3 lg:grid-cols-3">{finalizados.map(cartao)}</ul>
+        )
+      ) : pedidos.length === finalizados.length ? (
+        <p className="cartao text-stone-600">
+          Nenhum pedido ainda. Quando um cliente pagar, ele aparece aqui.
+        </p>
+      ) : (
+        <div className="lg:grid lg:grid-cols-3 lg:gap-4">
+          {ETAPAS_ABERTAS.map(({ etapa, titulo }) => {
+            const daEtapa = naEtapa(etapa);
+            return (
+              <section
+                key={etapa}
+                aria-label={titulo}
+                className={`min-w-0 lg:block ${aba === etapa ? "" : "hidden"}`}
+              >
+                <h2 className="mb-3 hidden text-lg font-bold lg:block">
+                  {titulo} ({daEtapa.length})
+                </h2>
+                {daEtapa.length === 0 ? (
+                  <p className="text-stone-600">Nenhum pedido nesta etapa.</p>
+                ) : (
+                  <ul className="flex flex-col gap-3">{daEtapa.map(cartao)}</ul>
+                )}
+              </section>
+            );
+          })}
+        </div>
+      )}
+
+      {aberto && (
+        <DetalhesPedido
+          pedido={aberto}
+          erro={erro?.texto ?? ""}
+          aoCancelar={() => mudar(aberto, "cancelado")}
+          aoFechar={() => {
+            setErro(null);
+            setAbertoId(null);
+          }}
+        />
+      )}
+      {/* Preso na tela: o cartão pode ter mudado de coluna. */}
+      {erro && !aberto && (
+        <div
+          role="alert"
+          className="fixed inset-x-4 bottom-20 z-20 mx-auto flex max-w-lg items-center justify-between gap-2 rounded-lg border border-red-700 bg-white p-3 text-red-700 md:bottom-4"
+        >
+          <p>
+            Pedido nº {erro.numero}: {erro.texto}
+          </p>
+          <button
+            type="button"
+            className="botao-leve"
+            onClick={() => setErro(null)}
+          >
+            Fechar
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function Aba({
+  atual,
+  className,
+  aoTocar,
+  children,
+}: {
+  atual: boolean;
+  className: string;
+  aoTocar: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      aria-pressed={atual}
+      onClick={aoTocar}
+      className={`min-h-11 rounded-lg px-1 py-2 text-sm font-semibold lg:px-4 lg:text-base ${className} ${
+        atual ? "bg-destaque-claro text-destaque" : "text-stone-700 hover:bg-stone-100"
+      }`}
+    >
+      {children}
+    </button>
+  );
+}

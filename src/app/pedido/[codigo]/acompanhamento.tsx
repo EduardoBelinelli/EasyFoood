@@ -3,14 +3,9 @@
 import { useEffect, useState, type ReactNode } from "react";
 import type { PedidoCliente } from "@/lib/dados-cliente";
 import { centavosParaTexto } from "@/lib/dinheiro";
+import { etapaDoCliente, ETAPAS_CLIENTE } from "@/lib/etapas";
 
 const INTERVALO = 10_000;
-const ETAPAS = [
-  { status: "novo", texto: "Pedido recebido" },
-  { status: "em_preparo", texto: "Em preparo" },
-  { status: "pronto", texto: "Pronto" },
-  { status: "concluido", texto: "Concluído" },
-];
 
 type Props = { codigo: string; inicial: PedidoCliente; pagamento: ReactNode };
 
@@ -57,7 +52,7 @@ export function Acompanhamento({ codigo, inicial, pagamento }: Props) {
     // "inicial": depois do pagamento, descarta uma consulta antiga em andamento.
   }, [codigo, terminou, inicial]);
 
-  const etapaAtual = ETAPAS.findIndex((etapa) => etapa.status === status);
+  const etapaAtual = etapaDoCliente(pedido);
 
   return (
     <main className="mx-auto flex w-full max-w-lg flex-col gap-4 p-4">
@@ -95,8 +90,11 @@ export function Acompanhamento({ codigo, inicial, pagamento }: Props) {
           )}
           <section className="cartao">
             <h2 className="mb-3 text-lg font-bold">Andamento</h2>
+            {pedido.pagamento === "pendente" && (
+              <p className="mb-3 font-bold">Aguardando pagamento</p>
+            )}
             <ol className="flex flex-col gap-3">
-              {ETAPAS.map(({ status: etapa, texto }, posicao) => (
+              {ETAPAS_CLIENTE.map(({ status: etapa, texto }, posicao) => (
                 <li
                   key={etapa}
                   aria-current={posicao === etapaAtual ? "step" : undefined}

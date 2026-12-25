@@ -1,0 +1,360 @@
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { mudarEtapa } from "@/app/painel/pedidos/acoes";
+import { GET } from "@/app/painel/pedidos/dados/route";
+import { Acompanhamento } from "@/app/pedido/[codigo]/acompanhamento";
+import type { PedidoCliente } from "@/lib/dados-cliente";
+import { etapaDoCliente, podeMudar, type Etapa } from "@/lib/etapas";
+import { haQuantoTempo, inicioDoDia } from "@/lib/horario";
+import { acompanharPedidos } from "@/lib/pedidos-ao-vivo";
+import type { ListaPedidos } from "@/lib/pedidos-painel";
+
+const LOJA = "10000000-0000-4000-8000-000000000001";
+const PEDIDO = "50000000-0000-4000-8000-000000000007";
+
+// Banco de mentira: anota os comandos e devolve a resposta combinada.
+const { comandos, banco, exigirLoja } = vi.hoisted(() => ({
+  comandos: [] as [string, ...unknown[]][],
+  banco: { resposta: {} as { data?: unknown; error?: unknown } },
+  exigirLoja: vi.fn(),
+}));
+vi.mock("@/lib/acesso", () => ({ exigirLoja }));
+vi.mock("@/lib/supabase/servidor", () => ({
+  criarClienteServidor: async () => ({
+    from(tabela: string) {
+      comandos.push(["from", tabela]);
+      const corrente: object = new Proxy(
+        {},
+        {
+          get(_alvo, comando: string) {
+            if (comando === "then") {
+              return (pronto: (r: unknown) => void) =>
+                pronto({ data: [], error: null, ...banco.resposta });
+            }
+            return (...valores: unknown[]) => {
+              comandos.push([comando, ...valores]);
+              return corrente;
+            };
+          },
+        },
+      );
+      return corrente;
+    },
+  }),
+}));
+
+beforeEach(() => {
+  comandos.length = 0;
+  banco.resposta = {};
+  exigirLoja.mockReset().mockResolvedValue({ id: LOJA });
+  vi.spyOn(console, "error").mockImplementation(() => {});
+});
+afterEach(() => vi.useRealTimers());
+
+const etapas: Etapa[] = ["novo", "em_preparo", "pronto", "concluido", "cancelado"];
+
+describe("caminhos de etapa", () => {
+  const permitidos = [
+    "novo>em_preparo",
+    "em_preparo>pronto",
+    "pronto>concluido",
+    "novo>cancelado",
+    "em_preparo>cancelado",
+    "pronto>cancelado",
+  ];
+  const todos = etapas.flatMap((de) => etapas.map((para) => [de, para] as const));
+
+  it.each(todos)("%s para %s", (de, para) => {
+    expect(podeMudar(de, para)).toBe(permitidos.includes(`${de}>${para}`));
+  });
+
+  it("não quebra com valor estranho", () => {
+    expect(podeMudar("constructor", undefined)).toBe(false);
+    expect(podeMudar(undefined, undefined)).toBe(false);
+    expect(podeMudar(null, "cancelado")).toBe(false);
+  });
+});
+
+describe("mudarEtapa", () => {
+  it("só grava na loja do login, se pago e ainda na etapa da tela", async () => {
+    banco.resposta = { data: [{ id: PEDIDO }] };
+    expect(await mudarEtapa(PEDIDO, "novo", "em_preparo")).toEqual({ ok: true });
+    expect(comandos).toEqual([
+      ["from", "pedidos"],
+      ["update", { status: "em_preparo" }],
+      ["eq", "id", PEDIDO],
+      ["eq", "loja_id", LOJA],
+      ["eq", "status", "novo"],
+      ["eq", "pagamento_status", "pago"],
+      ["select", "id"],
+    ]);
+  });
+
+  it("outro aparelho já mudou: avisa", async () => {
+    banco.resposta = { data: [] };
+    expect(await mudarEtapa(PEDIDO, "novo", "em_preparo")).toEqual({
+      ok: false,
+      erro: "Este pedido já foi atualizado.",
+    });
+  });
+
+  it.each([
+    [PEDIDO, "novo", "pronto"],
+    [PEDIDO, "concluido", "cancelado"],
+    [PEDIDO, "em_preparo", "novo"],
+    ["abc", "novo", "em_preparo"],
+  ] as const)("recusa sem chamar o banco: %s, %s para %s", async (id, de, para) => {
+    expect((await mudarEtapa(id, de, para)).ok).toBe(false);
+    expect(comandos).toEqual([]);
+  });
+
+  it("sem login, nem chega ao banco", async () => {
+    exigirLoja.mockRejectedValue(new Error("IR PARA /entrar"));
+    await expect(mudarEtapa(PEDIDO, "novo", "em_preparo")).rejects.toThrow("/entrar");
+    expect(comandos).toEqual([]);
+  });
+});
+
+describe("busca dos pedidos", () => {
+  it("só pedidos pagos da loja do login", async () => {
+    vi.useFakeTimers({ now: new Date("2026-12-25T02:30:00Z") }); // 23h30 do dia 24
+    banco.resposta = { data: [{ id: PEDIDO }] };
+    const resposta = await GET();
+    expect(await resposta.json()).toEqual({
+      pedidos: [{ id: PEDIDO }],
+      agora: Date.parse("2026-12-25T02:30:00Z"),
+    });
+    expect(comandos).toContainEqual(["eq", "loja_id", LOJA]);
+    expect(comandos).toContainEqual(["eq", "pagamento_status", "pago"]);
+    expect(comandos).toContainEqual([
+      "or",
+      'status.in.(novo,em_preparo,pronto),atualizado_em.gte."2026-12-24T03:00:00.000Z"',
+    ]);
+  });
+
+  it("falha do banco responde 500, sem detalhe interno", async () => {
+    banco.resposta = { data: null, error: { message: "segredo" } };
+    const resposta = await GET();
+    expect(resposta.status).toBe(500);
+    expect(await resposta.json()).toBeNull();
+  });
+});
+
+describe("ao vivo", () => {
+  const pedido = (id: string, status: Etapa = "novo") => ({ id, status });
+  const lista = (...pedidos: object[]) =>
+    ({ pedidos, agora: 0 }) as unknown as ListaPedidos;
+  const passar = (ms: number) => vi.advanceTimersByTimeAsync(ms);
+
+  function montar(inicial = lista()) {
+    vi.useFakeTimers();
+    let avisar: (evento: { new: object }) => void = () => {};
+    let situacao: (nova: string) => void = () => {};
+    const canal = {
+      on: vi.fn((_tipo, _filtro, funcao) => ((avisar = funcao), canal)),
+      subscribe: vi.fn((funcao) => ((situacao = funcao), canal)),
+    };
+    const supabase = {
+      realtime: { setAuth: vi.fn(async () => {}) },
+      channel: vi.fn(() => canal),
+      removeChannel: vi.fn(async () => "ok"),
+    };
+    const buscar = vi.fn(async (): Promise<ListaPedidos | null> => inicial);
+    const aoReceber = vi.fn();
+    const aoMudarConexao = vi.fn();
+    const acompanhamento = acompanharPedidos({
+      supabase: supabase as never,
+      lojaId: LOJA,
+      inicial,
+      buscar,
+      aoReceber,
+      aoMudarConexao,
+    });
+    return {
+      ...{ canal, supabase, buscar, aoReceber, aoMudarConexao, acompanhamento },
+      avisar: (linha: object) => avisar({ new: linha }),
+      situacao: (nova: string) => situacao(nova),
+      toques: () => aoReceber.mock.calls.filter(([, novo]) => novo).length,
+      naTela: () => aoReceber.mock.lastCall?.[0].pedidos.map((p: { id: string }) => p.id),
+    };
+  }
+
+  it("ouve criações e alterações só da própria loja, com o login", async () => {
+    const t = montar();
+    await passar(0);
+    expect(t.supabase.realtime.setAuth).toHaveBeenCalledBefore(t.supabase.channel);
+    expect(t.canal.on).toHaveBeenCalledExactlyOnceWith(
+      "postgres_changes",
+      { event: "*", schema: "public", table: "pedidos", filter: `loja_id=eq.${LOJA}` },
+      expect.any(Function),
+    );
+  });
+
+  it("pendente que vira pago aparece uma vez só, com um som", async () => {
+    const t = montar();
+    await passar(0);
+    t.situacao("SUBSCRIBED");
+    await passar(0);
+    t.buscar.mockClear();
+    t.avisar({ id: "a", pagamento_status: "pendente" });
+    await passar(0);
+    expect(t.buscar).not.toHaveBeenCalled();
+
+    t.buscar.mockResolvedValue(lista(pedido("a")));
+    t.avisar({ id: "a", pagamento_status: "pago" });
+    t.avisar({ id: "a", pagamento_status: "pago" });
+    await passar(60_000);
+    expect(t.naTela()).toEqual(["a"]);
+    expect(t.toques()).toBe(1);
+  });
+
+  it("reconectar não duplica nem toca de novo, mas traz o que chegou na queda", async () => {
+    const t = montar(lista(pedido("a")));
+    await passar(0);
+    t.situacao("SUBSCRIBED");
+    await passar(0);
+    t.situacao("CHANNEL_ERROR");
+    t.situacao("SUBSCRIBED");
+    await passar(0);
+    expect(t.naTela()).toEqual(["a"]);
+    expect(t.toques()).toBe(0);
+
+    t.situacao("TIMED_OUT");
+    t.buscar.mockResolvedValue(lista(pedido("a"), pedido("b")));
+    t.situacao("SUBSCRIBED");
+    await passar(0);
+    expect(t.naTela()).toEqual(["a", "b"]);
+    expect(t.toques()).toBe(1);
+  });
+
+  it("não toca para pedido que mudou de etapa nem para o que já chegou em preparo", async () => {
+    const t = montar(lista(pedido("a")));
+    t.buscar.mockResolvedValue(lista(pedido("a", "em_preparo"), pedido("b", "em_preparo")));
+    await t.acompanhamento.atualizar();
+    expect(t.naTela()).toEqual(["a", "b"]);
+    expect(t.toques()).toBe(0);
+  });
+
+  it("busca a cada 60 segundos conectado e a cada 15 sem conexão", async () => {
+    const t = montar();
+    await passar(0);
+    t.situacao("SUBSCRIBED");
+    await passar(0);
+    t.buscar.mockClear();
+    await passar(120_000);
+    expect(t.buscar).toHaveBeenCalledTimes(2);
+
+    t.situacao("CHANNEL_ERROR");
+    expect(t.aoMudarConexao).toHaveBeenLastCalledWith("caiu");
+    t.buscar.mockClear();
+    await passar(60_000);
+    expect(t.buscar).toHaveBeenCalledTimes(4);
+  });
+
+  it("canal fechado pelo Supabase é aberto de novo", async () => {
+    const t = montar();
+    await passar(0);
+    t.situacao("CLOSED");
+    await passar(15_000);
+    expect(t.supabase.channel).toHaveBeenCalledTimes(2);
+    t.situacao("SUBSCRIBED");
+    expect(t.aoMudarConexao).toHaveBeenLastCalledWith("ligada");
+  });
+
+  it("busca que falha mantém o que está na tela", async () => {
+    const t = montar(lista(pedido("a")));
+    t.buscar.mockResolvedValue(null);
+    await t.acompanhamento.atualizar();
+    expect(t.aoReceber).not.toHaveBeenCalled();
+  });
+
+  it("depois de gravar, descarta a resposta antiga que estava a caminho", async () => {
+    const t = montar(lista(pedido("a")));
+    const respostas: ((l: ListaPedidos) => void)[] = [];
+    t.buscar.mockImplementation(() => new Promise((pronto) => respostas.push(pronto)));
+    void t.acompanhamento.atualizar();
+    const fim = t.acompanhamento.atualizar(true);
+    respostas[0](lista(pedido("a")));
+    await passar(0);
+    expect(t.aoReceber).not.toHaveBeenCalled();
+    respostas[1](lista(pedido("a", "em_preparo")));
+    await fim;
+    expect(t.aoReceber).toHaveBeenCalledExactlyOnceWith(
+      lista(pedido("a", "em_preparo")),
+      false,
+    );
+  });
+
+  it("ao sair da tela, fecha a conexão e para de buscar", async () => {
+    const t = montar();
+    await passar(0);
+    t.acompanhamento.encerrar();
+    expect(t.supabase.removeChannel).toHaveBeenCalledExactlyOnceWith(t.canal);
+    t.situacao("SUBSCRIBED");
+    await passar(120_000);
+    expect(t.buscar).not.toHaveBeenCalled();
+  });
+
+  it("sair antes de conectar não abre conexão", async () => {
+    const t = montar();
+    t.acompanhamento.encerrar();
+    await passar(60_000);
+    expect(t.supabase.channel).not.toHaveBeenCalled();
+  });
+});
+
+describe("andamento na tela do cliente", () => {
+  const pedido = (pagamento: "pendente" | "pago", status: Etapa): PedidoCliente => ({
+    numero: 1,
+    status,
+    pagamento,
+    tipo: "retirada",
+    taxaEntregaCentavos: 0,
+    totalCentavos: 1000,
+    itens: [],
+    loja: { nome: "X-Tudo", telefone: null },
+  });
+  const tela = (inicial: PedidoCliente) =>
+    renderToStaticMarkup(
+      createElement(Acompanhamento, { codigo: PEDIDO, inicial, pagamento: null }),
+    );
+
+  it("pendente: aguarda o pagamento e nenhuma etapa fica marcada", () => {
+    const html = tela(pedido("pendente", "novo"));
+    expect(html.indexOf("Aguardando pagamento")).toBeGreaterThan(0);
+    expect(html.indexOf("Aguardando pagamento")).toBeLessThan(
+      html.indexOf("Pedido recebido"),
+    );
+    expect(html).not.toContain("aria-current");
+    expect(html).not.toContain("bg-green-700");
+  });
+
+  it("pago: começa em Pedido recebido", () => {
+    const html = tela(pedido("pago", "novo"));
+    expect(html).not.toContain("Aguardando pagamento");
+    expect(html).toMatch(/aria-current="step"[^>]*>.*?Pedido recebido/);
+    expect(etapaDoCliente(pedido("pago", "pronto"))).toBe(2);
+  });
+});
+
+describe("horário", () => {
+  it.each([
+    ["2026-12-25T02:59:59Z", "2026-12-24T03:00:00.000Z"],
+    ["2026-12-25T03:00:00Z", "2026-12-25T03:00:00.000Z"],
+  ])("em %s, o dia em Brasília começou em %s", (agora, inicio) => {
+    expect(inicioDoDia(new Date(agora))).toBe(inicio);
+  });
+
+  it.each([
+    [-5, "agora"],
+    [0, "agora"],
+    [5, "há 5 min"],
+    [130, "há 2 h"],
+    [1500, "há 1 dia"],
+    [4400, "há 3 dias"],
+  ])("%i minutos: %s", (minutos, texto) => {
+    const desde = new Date(0).toISOString();
+    expect(haQuantoTempo(desde, minutos * 60_000)).toBe(texto);
+  });
+});

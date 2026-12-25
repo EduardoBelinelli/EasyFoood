@@ -28,7 +28,10 @@ export default async function LayoutPainel({ children }: LayoutProps<"/painel">)
           </form>
           {loja && <InterruptorLoja aberta={loja.aberta} />}
         </header>
-        <main className="mx-auto w-full max-w-3xl p-4 md:p-8">{children}</main>
+        {/* A tela Pedidos se marca com data-tela-larga para caber três colunas. */}
+        <main className="mx-auto w-full max-w-3xl p-4 has-data-tela-larga:max-w-7xl md:p-8">
+          {children}
+        </main>
       </div>
     </div>
   );

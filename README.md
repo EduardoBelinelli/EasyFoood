@@ -4,10 +4,10 @@ Sistema para lanchonetes de bairro: o restaurante monta o cardápio e recebe ped
 
 Já está pronto:
 
-- **Painel do restaurante:** login, dados da loja e cadastro do cardápio, com fotos.
+- **Painel do restaurante:** login, dados da loja, cadastro do cardápio, com fotos, e pedidos pagos chegando ao vivo, com aviso sonoro.
 - **Tela do cliente:** cardápio em `/loja/{endereço da loja}`, carrinho, pedido e acompanhamento.
 
-Ainda não está pronto: o painel não mostra os pedidos recebidos, e **o pagamento é de teste, nenhum valor é cobrado**. O botão "Simular pagamento aprovado" só aparece com o sistema ligado por `npm run dev`. No sistema publicado, a tela mostra "Pagamento indisponível no momento."
+Ainda não está pronto: **o pagamento é de teste, nenhum valor é cobrado**, e cancelar um pedido não devolve o valor sozinho. O botão "Simular pagamento aprovado" só aparece com o sistema ligado por `npm run dev`. No sistema publicado, a tela mostra "Pagamento indisponível no momento."
 
 ## Como ligar pela primeira vez
 
