@@ -1,0 +1,281 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { exigirLoja } from "@/lib/acesso";
+import {
+  ERRO_CATEGORIA_COM_PRODUTOS,
+  ERRO_ESCOLHER_CATEGORIA,
+  idValido,
+  validarCategoria,
+  validarProduto,
+  type DigitadoProduto,
+  type ErrosProduto,
+} from "@/lib/cardapio";
+import {
+  BUCKET_FOTOS,
+  ERRO_ENVIAR_FOTO,
+  ERRO_FORMATO_FOTO,
+  TAMANHO_MAXIMO_FOTO,
+  tipoDaFoto,
+} from "@/lib/foto";
+import { criarClienteServidor } from "@/lib/supabase/servidor";
+import { ERRO_SALVAR } from "../loja/mensagens";
+
+export type Resultado = { ok: true } | { ok: false; erro: string };
+export type ResultadoProduto =
+  | { ok: true }
+  | { ok: false; erros: ErrosProduto; geral?: string };
+
+type Supabase = Awaited<ReturnType<typeof criarClienteServidor>>;
+type ErroBanco = { code?: string; message: string };
+
+const FALHA: Resultado = { ok: false, erro: ERRO_SALVAR };
+const FALHA_PRODUTO: ResultadoProduto = {
+  ok: false,
+  erros: {},
+  geral: ERRO_SALVAR,
+};
+
+function registrar(oque: string, erro: ErroBanco) {
+  console.error(`Falha ao ${oque}:`, erro.code, erro.message);
+}
+
+function concluir(): { ok: true } {
+  revalidatePath("/painel/cardapio");
+  return { ok: true };
+}
+
+/** Sem id, cria no fim da lista; com id, renomeia. */
+export async function salvarCategoria(
+  id: string | null,
+  digitado: string,
+): Promise<Resultado> {
+  const loja = await exigirLoja();
+  if (id !== null && !idValido(id)) return FALHA;
+  const validacao = validarCategoria(digitado);
+  if (!validacao.ok) return validacao;
+  const { nome } = validacao;
+
+  const supabase = await criarClienteServidor();
+  let ordem = 0;
+  if (!id) {
+    const { data, error } = await supabase
+      .from("categorias")
+      .select("ordem")
+      .eq("loja_id", loja.id)
+      .order("ordem", { ascending: false })
+      .limit(1)
+      .maybeSingle<{ ordem: number }>();
+    if (error) {
+      registrar("ler as categorias", error);
+      return FALHA;
+    }
+    if (data) ordem = data.ordem + 1;
+  }
+
+  const tabela = supabase.from("categorias");
+  // O single() acusa erro se nenhuma linha foi gravada.
+  const { error } = await (id
+    ? tabela.update({ nome }).eq("id", id).eq("loja_id", loja.id)
+    : tabela.insert({ nome, ordem, loja_id: loja.id })
+  )
+    .select("id")
+    .single();
+  if (error) {
+    registrar("salvar a categoria", error);
+    return FALHA;
+  }
+  return concluir();
+}
+
+export async function excluirCategoria(id: string): Promise<Resultado> {
+  const loja = await exigirLoja();
+  if (!idValido(id)) return FALHA;
+
+  const supabase = await criarClienteServidor();
+  const { error } = await supabase
+    .from("categorias")
+    .delete()
+    .eq("id", id)
+    .eq("loja_id", loja.id);
+  if (error) {
+    // Quem barra é o banco: 23503, ou 23001 a partir do Postgres 18.
+    if (error.code === "23503" || error.code === "23001") {
+      return { ok: false, erro: ERRO_CATEGORIA_COM_PRODUTOS };
+    }
+    registrar("excluir a categoria", error);
+    return FALHA;
+  }
+  return concluir();
+}
+
+export async function moverCategoria(
+  id: string,
+  direcao: "subir" | "descer",
+): Promise<Resultado> {
+  const loja = await exigirLoja();
+  if (!idValido(id) || (direcao !== "subir" && direcao !== "descer")) {
+    return FALHA;
+  }
+
+  const supabase = await criarClienteServidor();
+  const { data, error } = await supabase
+    .from("categorias")
+    .select("id, ordem")
+    .eq("loja_id", loja.id)
+    .order("ordem")
+    .order("id")
+    .overrideTypes<{ id: string; ordem: number }[], { merge: false }>();
+  if (error) {
+    registrar("ler as categorias", error);
+    return FALHA;
+  }
+
+  const lista = [...data];
+  const de = lista.findIndex((categoria) => categoria.id === id);
+  const para = direcao === "subir" ? de - 1 : de + 1;
+  // Já não existe ou já está na ponta: só atualiza a tela.
+  if (de < 0 || para < 0 || para >= lista.length) return concluir();
+  [lista[de], lista[para]] = [lista[para], lista[de]];
+
+  // Grava a posição de quem mudou. Se parar no meio, a próxima troca conserta.
+  for (const [ordem, categoria] of lista.entries()) {
+    if (categoria.ordem === ordem) continue;
+    const { error } = await supabase
+      .from("categorias")
+      .update({ ordem })
+      .eq("id", categoria.id)
+      .eq("loja_id", loja.id);
+    if (error) {
+      registrar("mudar a ordem", error);
+      return FALHA;
+    }
+  }
+  return concluir();
+}
+
+/** Sem id, cria; com id, edita. Sem foto nova, a foto atual continua. */
+export async function salvarProduto(
+  id: string | null,
+  digitado: DigitadoProduto,
+  foto: File | null,
+): Promise<ResultadoProduto> {
+  const loja = await exigirLoja();
+  if (id !== null && !idValido(id)) return FALHA_PRODUTO;
+  const validacao = validarProduto(digitado);
+  if (!validacao.ok) return validacao;
+
+  const supabase = await criarClienteServidor();
+  let fotoAntiga: string | null = null;
+  let fotoNova: string | null = null;
+
+  if (foto) {
+    if (!(foto instanceof Blob) || foto.size > TAMANHO_MAXIMO_FOTO) {
+      return { ok: false, erros: { foto: ERRO_ENVIAR_FOTO } };
+    }
+    const bytes = new Uint8Array(await foto.arrayBuffer());
+    const tipo = tipoDaFoto(bytes);
+    if (!tipo) return { ok: false, erros: { foto: ERRO_FORMATO_FOTO } };
+
+    if (id) {
+      const { data, error } = await supabase
+        .from("produtos")
+        .select("foto_caminho")
+        .eq("id", id)
+        .eq("loja_id", loja.id)
+        .single<{ foto_caminho: string | null }>();
+      if (error) {
+        registrar("ler o produto", error);
+        return FALHA_PRODUTO;
+      }
+      fotoAntiga = data.foto_caminho;
+    }
+
+    // A foto vai antes: se falhar, nada muda no banco.
+    fotoNova = `${loja.id}/${crypto.randomUUID()}`;
+    const { error } = await supabase.storage
+      .from(BUCKET_FOTOS)
+      // O nome nunca se repete, então o navegador pode guardar por um ano.
+      .upload(fotoNova, bytes, { contentType: tipo, cacheControl: "31536000" });
+    if (error) {
+      registrar("enviar a foto", error);
+      return { ok: false, erros: { foto: ERRO_ENVIAR_FOTO } };
+    }
+  }
+
+  const dados = {
+    ...validacao.dados,
+    ...(fotoNova && { foto_caminho: fotoNova }),
+  };
+  const tabela = supabase.from("produtos");
+  // O single() acusa erro se nenhuma linha foi gravada.
+  const { error } = await (id
+    ? tabela.update(dados).eq("id", id).eq("loja_id", loja.id)
+    : tabela.insert({ ...dados, loja_id: loja.id })
+  )
+    .select("id")
+    .single();
+
+  if (error) {
+    // Sem código, a resposta se perdeu e o banco pode ter gravado: melhor
+    // sobrar um arquivo do que um produto apontar para uma foto apagada.
+    if (fotoNova && error.code) await apagarFoto(supabase, fotoNova);
+    // A categoria foi excluída ou é de outra loja.
+    if (error.code === "23503") {
+      return { ok: false, erros: { categoriaId: ERRO_ESCOLHER_CATEGORIA } };
+    }
+    registrar("salvar o produto", error);
+    return FALHA_PRODUTO;
+  }
+
+  if (fotoAntiga) await apagarFoto(supabase, fotoAntiga);
+  return concluir();
+}
+
+export async function mudarDisponivel(
+  id: string,
+  disponivel: boolean,
+): Promise<Resultado> {
+  const loja = await exigirLoja();
+  if (!idValido(id) || typeof disponivel !== "boolean") return FALHA;
+
+  const supabase = await criarClienteServidor();
+  const { error } = await supabase
+    .from("produtos")
+    .update({ disponivel })
+    .eq("id", id)
+    .eq("loja_id", loja.id)
+    .select("id")
+    .single();
+  if (error) {
+    registrar("mudar a disponibilidade", error);
+    return FALHA;
+  }
+  return concluir();
+}
+
+export async function excluirProduto(id: string): Promise<Resultado> {
+  const loja = await exigirLoja();
+  if (!idValido(id)) return FALHA;
+
+  const supabase = await criarClienteServidor();
+  const { data, error } = await supabase
+    .from("produtos")
+    .delete()
+    .eq("id", id)
+    .eq("loja_id", loja.id)
+    .select("foto_caminho")
+    .maybeSingle<{ foto_caminho: string | null }>();
+  if (error) {
+    registrar("excluir o produto", error);
+    return FALHA;
+  }
+  if (data?.foto_caminho) await apagarFoto(supabase, data.foto_caminho);
+  return concluir();
+}
+
+/** Só depois de o banco confirmar. Se falhar, sobra um arquivo sem uso, e nada quebra. */
+async function apagarFoto(supabase: Supabase, caminho: string) {
+  const { error } = await supabase.storage.from(BUCKET_FOTOS).remove([caminho]);
+  if (error) registrar("apagar a foto", error);
+}

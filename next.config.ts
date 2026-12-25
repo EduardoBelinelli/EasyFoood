@@ -7,6 +7,8 @@ const raiz = path.resolve(import.meta.dirname);
 
 const nextConfig: NextConfig = {
   outputFileTracingRoot: raiz,
+  // A foto do produto tem até 2 MB; o padrão do Next é 1 MB.
+  experimental: { serverActions: { bodySizeLimit: "3mb" } },
   turbopack: {
     root: raiz,
     rules: {
