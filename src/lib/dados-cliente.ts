@@ -5,7 +5,12 @@ import { emOrdemAlfabetica, type Bairro, type BairroCliente } from "./bairros";
 import { idValido, type Grupo } from "./cardapio";
 import type { Etapa } from "./etapas";
 import { enderecoFoto } from "./foto";
-import { faltaOpcao, type Escolha, type GrupoCliente } from "./opcoes";
+import {
+  faltaOpcao,
+  type Escolha,
+  type GrupoCliente,
+  type OpcaoCliente,
+} from "./opcoes";
 import type { TipoPedido } from "./pedido";
 import { slugValido } from "./slug";
 import { criarClienteSecreto } from "./supabase/secreta";
@@ -21,7 +26,7 @@ export type ProdutoCliente = {
   /** Falso também quando um grupo obrigatório está sem opção disponível. */
   disponivel: boolean;
   foto: string | null;
-  grupos: GrupoCliente[];
+  grupos: GrupoCliente<OpcaoCliente>[];
 };
 
 export type CardapioCliente = {
@@ -74,7 +79,7 @@ export const buscarCardapio = cache(
       supabase
         .from("grupos_opcoes")
         .select(
-          "id, nome, minimo, maximo, opcoes(id, nome, preco_centavos, disponivel), produto_grupos(produto_id)",
+          "id, nome, minimo, maximo, opcoes(id, nome, descricao, preco_centavos, foto_caminho, disponivel), produto_grupos(produto_id)",
         )
         .eq("loja_id", loja.id)
         .order("ordem")
@@ -100,15 +105,17 @@ export const buscarCardapio = cache(
         nome: grupo.nome,
         minimo: grupo.minimo,
         maximo: grupo.maximo,
-        opcoes: grupo.opcoes.map(({ id, nome, preco_centavos, disponivel }) => ({
-          id,
-          nome,
-          preco_centavos,
-          disponivel,
+        opcoes: grupo.opcoes.map((opcao) => ({
+          id: opcao.id,
+          nome: opcao.nome,
+          descricao: opcao.descricao,
+          preco_centavos: opcao.preco_centavos,
+          foto: opcao.foto_caminho && enderecoFoto(opcao.foto_caminho),
+          disponivel: opcao.disponivel,
         })),
       },
     }));
-    const gruposDoProduto = (id: string): GrupoCliente[] =>
+    const gruposDoProduto = (id: string): ProdutoCliente["grupos"] =>
       gruposDaLoja
         .filter(({ usadoEm }) => usadoEm.has(id))
         .map(({ grupo }) => grupo);

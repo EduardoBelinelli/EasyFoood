@@ -4,7 +4,7 @@ Sistema para lanchonetes de bairro: o restaurante monta o cardápio e recebe ped
 
 Já está pronto:
 
-- **Painel do restaurante:** login, dados da loja, banner, logo e cor do cardápio, bairros de entrega com a taxa de cada um, pedido mínimo, entregadores, cadastro do cardápio, com fotos, adicionais e opções (como bacon, ponto da carne e tamanho), e pedidos pagos chegando ao vivo, com aviso sonoro. A entrega tem a etapa **Saiu para entrega**, e o pedido pronto pode ser mandado a um entregador pelo WhatsApp.
+- **Painel do restaurante:** login, dados da loja, banner, logo e cor do cardápio, bairros de entrega com a taxa de cada um, pedido mínimo, entregadores, cadastro do cardápio, com fotos, adicionais e opções (como bacon, ponto da carne e tamanho, cada um com foto e descrição, se quiser), e pedidos pagos chegando ao vivo, com aviso sonoro. A entrega tem a etapa **Saiu para entrega**, e o pedido pronto pode ser mandado a um entregador pelo WhatsApp.
 - **Tela do cliente:** cardápio em `/loja/{endereço da loja}`, com o visual de cada loja, busca de produtos, escolha de adicionais e opções, carrinho, entrega por bairro ou retirada, pedido e acompanhamento. O cliente compra sem conta ou entra só com o telefone, vê os pedidos em **Meus pedidos** e, com conta, pode pedir de novo. Sem conta, os pedidos ficam guardados no navegador por 12 horas. Na tela do pedido, dá para mandar o comprovante para o WhatsApp da loja.
 
 O sistema só abre o WhatsApp com a mensagem pronta: quem toca em enviar é a pessoa. Mandar o comprovante **não** marca o pedido como pago.
@@ -26,16 +26,17 @@ Você precisa do [Node.js](https://nodejs.org) versão 22 ou mais nova e de uma 
 
 ### 2. Criar as tabelas
 
-Rode os oito arquivos da pasta `sql`, um de cada vez e nesta ordem:
+Rode os nove arquivos da pasta `sql`, um de cada vez e nesta ordem:
 
 1. `sql/001_base.sql`: tabelas e segurança.
-2. `sql/002_fotos.sql`: lugar das imagens: fotos dos produtos, banner e logo.
+2. `sql/002_fotos.sql`: lugar das imagens: fotos dos produtos e dos adicionais, banner e logo.
 3. `sql/003_criar_pedido.sql`: criação dos pedidos.
 4. `sql/004_adicionais.sql`: adicionais e opções dos produtos.
 5. `sql/005_entrega_bairros.sql`: bairros de entrega e pedido mínimo.
 6. `sql/006_visual_loja.sql`: banner, logo e cor do cardápio.
 7. `sql/007_clientes.sql`: conta do cliente por telefone e fim do e-mail do cliente.
 8. `sql/008_entregadores.sql`: etapa "Saiu para entrega" e entregadores.
+9. `sql/009_foto_opcoes.sql`: foto e descrição dos adicionais e opções.
 
 Para cada um:
 
@@ -45,7 +46,7 @@ Para cada um:
 
 Pode rodar de novo se precisar: eles não apagam dados. A única exceção é o `007`, que apaga de vez os e-mails dos clientes guardados em pedidos antigos.
 
-> **Atenção:** se rodar o `001` de novo, rode o `005`, o `006` e o `007` depois. Se rodar o `003` ou o `004` de novo, rode o `005` e o `007` depois. Se rodar o `005` de novo, rode o `007` depois. Sem isso, o sistema deixa de funcionar direito.
+> **Atenção:** se rodar o `001` de novo, rode o `005`, o `006` e o `007` depois. Se rodar o `003` de novo, rode o `005` e o `007` depois. Se rodar o `004` de novo, rode o `005`, o `007` e o `009` depois, nessa ordem. Se rodar o `005` de novo, rode o `007` depois. Sem isso, o sistema deixa de funcionar direito.
 
 Se você já usava o sistema, rode só os arquivos que ainda não rodou, **antes** de abrir a versão nova. Depois do `005`, cadastre os bairros em **Loja**: a entrega fica desligada até existir pelo menos um.
 

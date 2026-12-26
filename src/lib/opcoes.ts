@@ -1,9 +1,13 @@
 import type { Grupo, Opcao } from "./cardapio";
 
-/** O que o cliente recebe de cada grupo do produto. */
-export type GrupoCliente = Pick<Grupo, "id" | "nome" | "minimo" | "maximo"> & {
-  opcoes: Opcao[];
-};
+/** O que o cliente recebe de cada opção. */
+export type OpcaoCliente = Opcao & { descricao: string; foto: string | null };
+
+/** O que o cliente recebe de cada grupo do produto. As regras só usam a Opcao. */
+export type GrupoCliente<O extends Opcao = Opcao> = Pick<
+  Grupo,
+  "id" | "nome" | "minimo" | "maximo"
+> & { opcoes: O[] };
 
 /** Cópia guardada no pedido e mostrada nas telas. */
 export type Escolha = { grupo: string; nome: string };
@@ -68,7 +72,7 @@ export function tocarOpcao(
 }
 
 /** O primeiro grupo obrigatório ainda sem escolha. */
-export function grupoSemEscolha(grupos: GrupoCliente[], escolhidas: string[]) {
+export function grupoSemEscolha<G extends GrupoCliente>(grupos: G[], escolhidas: string[]) {
   return grupos.find(
     (grupo) => quantasEscolhidas(grupo, escolhidas) < grupo.minimo,
   );

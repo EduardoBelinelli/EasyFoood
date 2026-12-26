@@ -19,12 +19,18 @@ export type Opcao = {
   disponivel: boolean;
 };
 
+/** A opção como o painel lê do banco. */
+export type OpcaoPainel = Opcao & {
+  descricao: string;
+  foto_caminho: string | null;
+};
+
 export type Grupo = {
   id: string;
   nome: string;
   minimo: number;
   maximo: number;
-  opcoes: Opcao[];
+  opcoes: OpcaoPainel[];
   /** Os produtos que usam este grupo. */
   produto_grupos: { produto_id: string }[];
 };
@@ -54,6 +60,8 @@ export type DigitadoOpcao = {
   id: string | null;
   nome: string;
   preco: string;
+  /** Sem ela, a descrição gravada continua. */
+  descricao?: string;
 };
 
 export type DigitadoGrupo = {
@@ -68,14 +76,19 @@ export type ErrosGrupo = {
   maximo?: string;
   lista?: string;
   /** Um por opção, na ordem da tela; vazio quando a opção está certa. */
-  opcoes?: { nome?: string; preco?: string }[];
+  opcoes?: { nome?: string; preco?: string; descricao?: string }[];
 };
 
 export type DadosGrupo = {
   nome: string;
   minimo: number;
   maximo: number;
-  opcoes: { id: string | null; nome: string; preco_centavos: number }[];
+  opcoes: {
+    id: string | null;
+    nome: string;
+    preco_centavos: number;
+    descricao?: string;
+  }[];
 };
 
 export const MAXIMO_OPCOES = 30;
@@ -153,19 +166,22 @@ export function validarGrupo(
   const opcoes = lista.slice(0, MAXIMO_OPCOES).map((opcao, posicao) => {
     const nome = texto(opcao?.nome);
     const preco = texto(opcao?.preco);
+    const descricao = texto(opcao?.descricao);
     const centavos = preco ? textoParaCentavos(preco) : 0;
-    const erro: { nome?: string; preco?: string } = {};
+    const erro: (typeof errosOpcoes)[number] = {};
     if (!nome) erro.nome = "Escreva o nome da opção.";
     else if (nome.length > 60) erro.nome = "Use no máximo 60 letras.";
     if (centavos === null) erro.preco = "Digite um preço válido, como 4,00.";
+    if (descricao.length > 200) erro.descricao = "Use no máximo 200 letras.";
     errosOpcoes[posicao] = erro;
     return {
       id: idValido(opcao?.id) ? opcao.id : null,
       nome,
       preco_centavos: centavos ?? 0,
+      ...(opcao?.descricao !== undefined && { descricao }),
     };
   });
-  if (errosOpcoes.some(({ nome, preco }) => nome || preco)) {
+  if (errosOpcoes.some((erro) => Object.keys(erro).length > 0)) {
     erros.opcoes = errosOpcoes;
   }
 

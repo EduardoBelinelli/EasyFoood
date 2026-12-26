@@ -28,12 +28,13 @@ export function FormularioGrupo({ grupo, aoFechar }: Props) {
     nome: grupo?.nome ?? "",
     obrigatorio: grupo ? grupo.minimo > 0 : false,
     maximo: String(grupo?.maximo ?? 1),
-    opcoes: grupo?.opcoes.map(({ id, nome, preco_centavos }, chave) => ({
+    opcoes: grupo?.opcoes.map(({ id, nome, preco_centavos, descricao }, chave) => ({
       chave,
       id,
       nome,
       preco: preco_centavos > 0 ? centavosParaTexto(preco_centavos) : "",
-    })) ?? [{ chave: 0, id: null, nome: "", preco: "" }],
+      descricao,
+    })) ?? [{ chave: 0, id: null, nome: "", preco: "", descricao: "" }],
   });
   const [erros, setErros] = useState<ErrosGrupo>({});
   const [erroGeral, setErroGeral] = useState("");
@@ -60,7 +61,10 @@ export function FormularioGrupo({ grupo, aoFechar }: Props) {
 
   function adicionar() {
     const chave = Math.max(-1, ...opcoes.map((opcao) => opcao.chave)) + 1;
-    mudarLista([...opcoes, { chave, id: null, nome: "", preco: "" }]);
+    mudarLista([
+      ...opcoes,
+      { chave, id: null, nome: "", preco: "", descricao: "" },
+    ]);
   }
 
   function trocar(de: number, para: number) {
@@ -129,7 +133,12 @@ export function FormularioGrupo({ grupo, aoFechar }: Props) {
             )}
           </Campo>
 
-          <h3 className="font-bold">Opções</h3>
+          <div>
+            <h3 className="font-bold">Opções</h3>
+            <p className="text-sm text-stone-600">
+              Salve o grupo para colocar as fotos.
+            </p>
+          </div>
           <ul className="flex flex-col gap-3">
             {opcoes.map((opcao, posicao) => (
               <li
@@ -137,7 +146,7 @@ export function FormularioGrupo({ grupo, aoFechar }: Props) {
                 className="rounded-lg border border-stone-200 p-3"
               >
                 <div className="grid gap-x-3 sm:grid-cols-[2fr_1fr]">
-                  <Campo rotulo="Nome" erro={erros.opcoes?.[posicao]?.nome}>
+                  <Campo rotulo="Título" erro={erros.opcoes?.[posicao]?.nome}>
                     {(props) => (
                       <input
                         {...props}
@@ -177,6 +186,21 @@ export function FormularioGrupo({ grupo, aoFechar }: Props) {
                     )}
                   </Campo>
                 </div>
+                <Campo
+                  rotulo="Descrição (opcional)"
+                  erro={erros.opcoes?.[posicao]?.descricao}
+                >
+                  {(props) => (
+                    <textarea
+                      {...props}
+                      rows={2}
+                      value={opcao.descricao}
+                      onChange={(e) =>
+                        mudarOpcao(posicao, { descricao: e.target.value })
+                      }
+                    />
+                  )}
+                </Campo>
                 <div className="-ml-3 flex flex-wrap">
                   <button
                     type="button"

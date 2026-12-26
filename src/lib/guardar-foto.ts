@@ -42,7 +42,8 @@ export async function enviarFoto(
 }
 
 /** Só depois de o banco confirmar. Se falhar, sobra um arquivo sem uso, e nada quebra. */
-export async function apagarFoto(supabase: Supabase, caminho: string) {
-  const { error } = await supabase.storage.from(BUCKET_FOTOS).remove([caminho]);
+export async function apagarFoto(supabase: Supabase, ...caminhos: string[]) {
+  if (caminhos.length === 0) return;
+  const { error } = await supabase.storage.from(BUCKET_FOTOS).remove(caminhos);
   if (error) console.error("Falha ao apagar a foto:", error.message);
 }

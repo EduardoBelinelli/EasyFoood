@@ -572,7 +572,14 @@ describe("campos devolvidos ao cliente", () => {
         },
       ],
     };
-    const opcao = { id: BACON, nome: "Bacon", preco_centavos: 400, disponivel: true };
+    const opcao = {
+      id: BACON,
+      nome: "Bacon",
+      descricao: "Crocante",
+      preco_centavos: 400,
+      disponivel: true,
+    };
+    const semFoto = { ...opcao, id: QUEIJO, nome: "Queijo", descricao: "" };
     const grupo = { id: CHAVE, nome: "Adicionais", minimo: 0, maximo: 2 };
     respostas.grupos_opcoes = {
       data: [
@@ -580,7 +587,16 @@ describe("campos devolvidos ao cliente", () => {
           ...grupo,
           loja_id: LOJA,
           ordem: 0,
-          opcoes: [{ ...opcao, loja_id: LOJA, grupo_id: CHAVE, ordem: 0 }],
+          opcoes: [
+            {
+              ...opcao,
+              foto_caminho: `${LOJA}/bacon`,
+              loja_id: LOJA,
+              grupo_id: CHAVE,
+              ordem: 0,
+            },
+            { ...semFoto, foto_caminho: null },
+          ],
           produto_grupos: [{ produto_id: PRODUTO }],
         },
         { ...grupo, id: CODIGO, opcoes: [opcao], produto_grupos: [] },
@@ -619,7 +635,18 @@ describe("campos devolvidos ao cliente", () => {
               preco_centavos: 1290,
               disponivel: true,
               foto: `http://supabase.invalid/storage/v1/object/public/produtos/${LOJA}/foto`,
-              grupos: [{ ...grupo, opcoes: [opcao] }],
+              grupos: [
+                {
+                  ...grupo,
+                  opcoes: [
+                    {
+                      ...opcao,
+                      foto: `http://supabase.invalid/storage/v1/object/public/produtos/${LOJA}/bacon`,
+                    },
+                    { ...semFoto, foto: null },
+                  ],
+                },
+              ],
             },
           ],
         },

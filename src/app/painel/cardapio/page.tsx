@@ -35,7 +35,7 @@ export default async function PaginaCardapio() {
     supabase
       .from("grupos_opcoes")
       .select(
-        "id, nome, minimo, maximo, opcoes(id, nome, preco_centavos, disponivel), produto_grupos(produto_id)",
+        "id, nome, minimo, maximo, opcoes(id, nome, descricao, preco_centavos, foto_caminho, disponivel), produto_grupos(produto_id)",
       )
       .eq("loja_id", loja.id)
       .order("ordem")

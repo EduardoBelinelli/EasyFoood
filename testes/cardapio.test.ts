@@ -85,7 +85,7 @@ const grupoCerto = {
   obrigatorio: false,
   maximo: "3",
   opcoes: [
-    { id: OPCAO, nome: " Bacon ", preco: "R$ 4,00" },
+    { id: OPCAO, nome: " Bacon ", preco: "R$ 4,00", descricao: " Crocante " },
     { id: null, nome: "Sem gelo", preco: "" },
   ],
 };
@@ -200,8 +200,13 @@ describe("loja_id vem do login", () => {
 
   it("ignora o loja_id mandado junto com o grupo", async () => {
     const digitado = { ...grupoCerto, loja_id: OUTRA_LOJA, p_loja_id: OUTRA_LOJA };
+    respostas.push({ data: [] });
     expect(await salvarGrupo(GRUPO, digitado)).toEqual({ ok: true });
-    expect(passos.map(({ alvo }) => alvo)).toEqual(["salvar_grupo"]);
+    expect(passos.map(({ alvo }) => alvo)).toEqual(["opcoes", "salvar_grupo"]);
+    expect(filtros(0)).toEqual([
+      ["grupo_id", GRUPO],
+      ["loja_id", LOJA],
+    ]);
     expect(enviados("rpc")).toEqual([
       {
         p_loja_id: LOJA,
@@ -210,7 +215,7 @@ describe("loja_id vem do login", () => {
         p_minimo: 0,
         p_maximo: 3,
         p_opcoes: [
-          { id: OPCAO, nome: "Bacon", preco_centavos: 400 },
+          { id: OPCAO, nome: "Bacon", preco_centavos: 400, descricao: "Crocante" },
           { id: null, nome: "Sem gelo", preco_centavos: 0 },
         ],
       },

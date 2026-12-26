@@ -1,8 +1,14 @@
+import { FotoProduto } from "@/componentes/foto-produto";
 import { centavosParaTexto } from "@/lib/dinheiro";
-import { quantasEscolhidas, textoEscolha, type GrupoCliente } from "@/lib/opcoes";
+import {
+  quantasEscolhidas,
+  textoEscolha,
+  type GrupoCliente,
+  type OpcaoCliente,
+} from "@/lib/opcoes";
 
 type Props = {
-  grupo: GrupoCliente;
+  grupo: GrupoCliente<OpcaoCliente>;
   escolhidas: string[];
   /** O cliente tentou adicionar sem escolher aqui. */
   faltando: boolean;
@@ -12,6 +18,8 @@ type Props = {
 export function GrupoOpcoes({ grupo, escolhidas, faltando, aoTocar }: Props) {
   const { id: idGrupo, nome, minimo, maximo, opcoes } = grupo;
   const cheio = maximo > 1 && quantasEscolhidas(grupo, escolhidas) >= maximo;
+  // Se só algumas têm foto, as outras ganham um espaço, para alinhar os títulos.
+  const temFoto = opcoes.some(({ foto }) => foto);
   const idRegra = `regra-${idGrupo}`;
   const idErro = `erro-${idGrupo}`;
 
@@ -55,8 +63,14 @@ export function GrupoOpcoes({ grupo, escolhidas, faltando, aoTocar }: Props) {
               travada ? "cursor-not-allowed opacity-60" : "cursor-pointer"
             }`}
           >
+            {temFoto && <FotoProduto src={opcao.foto} lado={64} />}
             <span className="min-w-0 flex-1 wrap-anywhere">
               <span className="font-medium">{opcao.nome}</span>
+              {opcao.descricao && (
+                <span className="block text-sm whitespace-pre-line text-stone-600">
+                  {opcao.descricao}
+                </span>
+              )}
               {opcao.preco_centavos > 0 && (
                 <span className="block text-sm text-stone-600">
                   + {centavosParaTexto(opcao.preco_centavos)}

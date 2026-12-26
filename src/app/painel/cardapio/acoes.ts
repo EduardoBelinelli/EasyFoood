@@ -255,6 +255,25 @@ export async function salvarGrupo(
   const { dados } = validacao;
 
   const supabase = await criarClienteServidor();
+  let fotos: string[] = []; // das opções que saem do grupo
+  if (id) {
+    const { data, error } = await supabase
+      .from("opcoes")
+      .select("id, foto_caminho")
+      .eq("grupo_id", id)
+      .eq("loja_id", loja.id)
+      .overrideTypes<{ id: string; foto_caminho: string | null }[], { merge: false }>();
+    if (error) {
+      registrar("ler as opções", error);
+      return FALHA_FORMULARIO;
+    }
+    fotos = data.flatMap(({ id, foto_caminho }) =>
+      foto_caminho && !dados.opcoes.some((opcao) => opcao.id === id)
+        ? [foto_caminho]
+        : [],
+    );
+  }
+
   // Grupo e opções numa transação só. Acusa erro se o grupo não existe mais.
   const { error } = await supabase.rpc("salvar_grupo", {
     p_loja_id: loja.id,
@@ -268,6 +287,7 @@ export async function salvarGrupo(
     registrar("salvar o grupo", error);
     return FALHA_FORMULARIO;
   }
+  await apagarFoto(supabase, ...fotos);
   return concluir();
 }
 
@@ -277,6 +297,16 @@ export async function excluirGrupo(id: string): Promise<Resultado> {
   if (!idValido(id)) return FALHA;
 
   const supabase = await criarClienteServidor();
+  const { data: grupo, error: falha } = await supabase
+    .from("grupos_opcoes")
+    .select("opcoes(foto_caminho)")
+    .eq("id", id)
+    .eq("loja_id", loja.id)
+    .maybeSingle<{ opcoes: { foto_caminho: string | null }[] }>();
+  if (falha) {
+    registrar("ler o grupo", falha);
+    return FALHA;
+  }
   const { error } = await supabase
     .from("grupos_opcoes")
     .delete()
@@ -286,6 +316,57 @@ export async function excluirGrupo(id: string): Promise<Resultado> {
     registrar("excluir o grupo", error);
     return FALHA;
   }
+  const fotos = grupo?.opcoes.flatMap(({ foto_caminho }) => foto_caminho ?? []);
+  await apagarFoto(supabase, ...(fotos ?? []));
+  return concluir();
+}
+
+/** Coloca ou troca a foto de uma opção. Com null, remove. */
+export async function salvarFotoOpcao(
+  id: string,
+  foto: File | null,
+): Promise<Resultado> {
+  const loja = await exigirLoja();
+  if (!idValido(id)) return FALHA;
+  const conferida = foto === null ? null : await conferirFoto(foto);
+  if (conferida && !conferida.ok) return conferida;
+
+  const supabase = await criarClienteServidor();
+  // O single() acusa erro se a opção não existe mais ou é de outra loja.
+  const { data, error: falha } = await supabase
+    .from("opcoes")
+    .select("foto_caminho")
+    .eq("id", id)
+    .eq("loja_id", loja.id)
+    .single<{ foto_caminho: string | null }>();
+  if (falha) {
+    registrar("ler a opção", falha);
+    return FALHA;
+  }
+
+  let nova: string | null = null;
+  if (conferida) {
+    // A foto vai antes: se falhar, nada muda no banco.
+    nova = await enviarFoto(supabase, loja.id, conferida);
+    if (!nova) return { ok: false, erro: ERRO_ENVIAR_FOTO };
+  }
+
+  const { error } = await supabase
+    .from("opcoes")
+    .update({ foto_caminho: nova })
+    .eq("id", id)
+    .eq("loja_id", loja.id)
+    .select("id")
+    .single();
+  if (error) {
+    // Sem código, a resposta se perdeu e o banco pode ter gravado: melhor sobrar
+    // um arquivo do que a opção apontar para uma foto apagada.
+    if (nova && error.code) await apagarFoto(supabase, nova);
+    registrar("salvar a foto da opção", error);
+    return FALHA;
+  }
+
+  if (data.foto_caminho) await apagarFoto(supabase, data.foto_caminho);
   return concluir();
 }
 
