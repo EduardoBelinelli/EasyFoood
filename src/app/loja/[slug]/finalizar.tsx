@@ -9,6 +9,7 @@ import {
 } from "react";
 import { Campo } from "@/app/painel/cardapio/campo";
 import { Janela } from "@/componentes/janela";
+import { textoTaxa } from "@/lib/bairros";
 import type { CardapioCliente } from "@/lib/dados-cliente";
 import { centavosParaTexto } from "@/lib/dinheiro";
 import {
@@ -46,8 +47,11 @@ export function Finalizar({
 
   const { itens, subtotal } = carrinho;
   const entrega = cardapio.aceitaEntrega && digitado.tipo === "entrega";
-  const taxa = entrega ? cardapio.taxaEntregaCentavos : 0;
-  const total = subtotal + taxa;
+  // Se o bairro saiu da lista, volta para "Escolha o bairro".
+  const bairro = cardapio.bairros.find(({ id }) => id === digitado.bairroId);
+  const total = subtotal + (entrega && bairro ? bairro.taxaCentavos : 0);
+  const minimo = cardapio.pedidoMinimoCentavos;
+  const falta = entrega ? minimo - subtotal : 0;
 
   function enviar(evento: SubmitEvent<HTMLFormElement>) {
     evento.preventDefault();
@@ -55,6 +59,7 @@ export function Finalizar({
     const pedido: DigitadoPedido = {
       ...digitado,
       tipo: entrega ? "entrega" : "retirada",
+      bairroId: bairro?.id ?? "",
     };
     const validacao = validarPedido(pedido);
     setErros(validacao.ok ? {} : validacao.erros);
@@ -94,7 +99,7 @@ export function Finalizar({
   }
 
   const campo = (
-    nome: "nome" | "telefone" | "email" | "endereco" | "observacao",
+    nome: Exclude<keyof DigitadoPedido, "tipo" | "bairroId">,
     rotulo: string,
     extras: InputHTMLAttributes<HTMLInputElement>,
     ajuda?: string,
@@ -166,23 +171,69 @@ export function Finalizar({
                 ),
             )}
           </div>
-          {entrega &&
-            campo("endereco", "Endereço completo", {
-              autoComplete: "street-address",
-              placeholder: "Rua, número, complemento e bairro",
-            })}
+          {entrega && (
+            <>
+              <Campo rotulo="Bairro" erro={erros.bairroId}>
+                {(props) => (
+                  <>
+                    <select
+                      {...props}
+                      aria-describedby={`${props.id}-ajuda ${props["aria-describedby"]}`}
+                      value={bairro?.id ?? ""}
+                      onChange={(e) => aoMudar({ bairroId: e.target.value })}
+                    >
+                      <option value="" disabled>
+                        Escolha o bairro
+                      </option>
+                      {cardapio.bairros.map(({ id, nome, taxaCentavos }) => (
+                        <option key={id} value={id}>
+                          {nome} • {textoTaxa(taxaCentavos)}
+                        </option>
+                      ))}
+                    </select>
+                    <p id={`${props.id}-ajuda`} className="text-sm text-stone-600">
+                      Seu bairro não aparece? A loja ainda não entrega nele.
+                    </p>
+                  </>
+                )}
+              </Campo>
+              {campo("rua", "Rua", { autoComplete: "address-line1" })}
+              {campo("numero", "Número", { autoComplete: "off" })}
+              {campo("complemento", "Complemento (opcional)", {
+                autoComplete: "off",
+              })}
+              {campo("referencia", "Ponto de referência (opcional)", {
+                autoComplete: "off",
+              })}
+            </>
+          )}
           {campo("observacao", "Observação do pedido (opcional)", {
             autoComplete: "off",
           })}
         </fieldset>
 
         <dl className="flex flex-col gap-1 border-t border-stone-200 pt-3">
-          <Valor rotulo="Subtotal" centavos={subtotal} />
-          {entrega && <Valor rotulo="Taxa de entrega" centavos={taxa} />}
+          <Valor rotulo="Subtotal" valor={centavosParaTexto(subtotal)} />
+          {entrega && (
+            <Valor
+              rotulo="Taxa de entrega"
+              valor={
+                bairro
+                  ? centavosParaTexto(bairro.taxaCentavos)
+                  : "Escolha o bairro"
+              }
+            />
+          )}
           <div className="text-lg font-bold">
-            <Valor rotulo="Total" centavos={total} />
+            <Valor rotulo="Total" valor={centavosParaTexto(total)} />
           </div>
         </dl>
+        {falta > 0 && (
+          <p role="status" className="font-medium text-red-700">
+            Faltam {centavosParaTexto(falta)} para o pedido mínimo de entrega, que é{" "}
+            {centavosParaTexto(minimo)}.
+          </p>
+        )}
         {erroGeral && (
           <p role="alert" className="text-red-700">
             {erroGeral}
@@ -191,7 +242,9 @@ export function Finalizar({
         <button
           type="submit"
           className="botao"
-          disabled={enviando || !cardapio.aberta || itens.length === 0}
+          disabled={
+            enviando || !cardapio.aberta || itens.length === 0 || falta > 0
+          }
         >
           {enviando ? "Enviando..." : "Ir para o pagamento"}
         </button>
@@ -208,11 +261,11 @@ export function Finalizar({
   );
 }
 
-function Valor({ rotulo, centavos }: { rotulo: string; centavos: number }) {
+function Valor({ rotulo, valor }: { rotulo: string; valor: string }) {
   return (
     <div className="flex justify-between gap-3">
       <dt>{rotulo}</dt>
-      <dd>{centavosParaTexto(centavos)}</dd>
+      <dd>{valor}</dd>
     </div>
   );
 }

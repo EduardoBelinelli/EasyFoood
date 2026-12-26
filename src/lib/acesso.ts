@@ -12,7 +12,7 @@ export type Loja = {
   endereco: string;
   aberta: boolean;
   aceita_entrega: boolean;
-  taxa_entrega_centavos: number;
+  pedido_minimo_centavos: number;
 };
 
 type Situacao =
@@ -57,7 +57,7 @@ export const buscarLoja = cache(async (): Promise<Loja | null> => {
   const { data, error } = await supabase
     .from("lojas")
     .select(
-      "id, nome, slug, telefone, endereco, aberta, aceita_entrega, taxa_entrega_centavos",
+      "id, nome, slug, telefone, endereco, aberta, aceita_entrega, pedido_minimo_centavos",
     )
     .eq("dono_id", usuario.id)
     .maybeSingle<Loja>();

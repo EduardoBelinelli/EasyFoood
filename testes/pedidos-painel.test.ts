@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mudarEtapa } from "@/app/painel/pedidos/acoes";
 import { CartaoPedido } from "@/app/painel/pedidos/cartao-pedido";
+import { DetalhesPedido } from "@/app/painel/pedidos/detalhes-pedido";
 import { GET } from "@/app/painel/pedidos/dados/route";
 import { Acompanhamento } from "@/app/pedido/[codigo]/acompanhamento";
 import type { PedidoCliente } from "@/lib/dados-cliente";
@@ -405,6 +406,63 @@ describe("escolhas de cada item", () => {
     await GET();
     const [, campos] = comandos.find(([comando]) => comando === "select") ?? [];
     expect(campos).toContain("pedido_itens(nome, quantidade, observacao, opcoes)");
+  });
+});
+
+describe("endereço de entrega no painel", () => {
+  const base = {
+    numero: 7,
+    status: "novo",
+    tipo: "entrega",
+    cliente_nome: "Ana",
+    cliente_telefone: "11912345678",
+    endereco_entrega: "Rua das Flores, 123, apto 4 - Centro",
+    entrega_bairro: "Centro",
+    entrega_referencia: "perto da praça",
+    observacao: "",
+    pago_em: new Date(0).toISOString(),
+    pedido_itens: [],
+  };
+  const antigo = {
+    ...base,
+    endereco_entrega: "Rua A, 10, Centro",
+    entrega_bairro: null,
+    entrega_referencia: null,
+  };
+  const telas = (dados: object) => {
+    const pedido = dados as unknown as PedidoPainel;
+    const nada = async () => {};
+    return {
+      cartao: renderToStaticMarkup(
+        createElement(CartaoPedido, { pedido, agora: 0, aoAbrir: nada, aoMudar: nada }),
+      ),
+      detalhes: renderToStaticMarkup(
+        createElement(DetalhesPedido, { pedido, erro: "", aoCancelar: nada, aoFechar: nada }),
+      ),
+    };
+  };
+
+  it("cartão mostra o bairro; detalhes, o endereço e a referência", () => {
+    const { cartao, detalhes } = telas(base);
+    expect(cartao).toContain("Entrega • Centro</span>");
+    expect(detalhes).toContain("Rua das Flores, 123, apto 4 - Centro");
+    expect(detalhes).toMatch(/Ponto de referência<\/dt><dd>perto da praça/);
+  });
+
+  it("pedido antigo e retirada ficam como antes", () => {
+    const { cartao, detalhes } = telas(antigo);
+    expect(cartao).toContain(">Entrega</span>");
+    expect(detalhes).toContain("Rua A, 10, Centro");
+    expect(detalhes).not.toContain("Ponto de referência");
+    const retirada = telas({ ...antigo, tipo: "retirada", endereco_entrega: null });
+    expect(retirada.cartao).toContain(">Retirada</span>");
+    expect(retirada.detalhes).not.toContain("Endereço");
+  });
+
+  it("a busca do painel traz o bairro e a referência", async () => {
+    await GET();
+    const [, campos] = comandos.find(([comando]) => comando === "select") ?? [];
+    expect(campos).toContain("endereco_entrega, entrega_bairro, entrega_referencia,");
   });
 });
 

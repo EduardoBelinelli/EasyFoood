@@ -26,7 +26,9 @@ export function FormularioLoja({ loja }: { loja: Loja | null }) {
     telefone: loja?.telefone ?? "",
     endereco: loja?.endereco ?? "",
     aceitaEntrega: loja?.aceita_entrega ?? false,
-    taxaEntrega: centavosParaTexto(loja?.taxa_entrega_centavos ?? 0),
+    pedidoMinimo: loja?.pedido_minimo_centavos
+      ? centavosParaTexto(loja.pedido_minimo_centavos)
+      : "",
   });
   // Enquanto a pessoa não mexer no endereço do cardápio, ele acompanha o nome.
   const [slugManual, setSlugManual] = useState(false);
@@ -131,17 +133,18 @@ export function FormularioLoja({ loja }: { loja: Loja | null }) {
         </label>
         {digitado.aceitaEntrega && (
           <Campo
-            rotulo="Taxa de entrega"
-            erro={erros.taxaEntrega}
+            rotulo="Pedido mínimo para entrega"
+            erro={erros.pedidoMinimo}
+            ajuda="Deixe vazio se não tiver mínimo."
             inputMode="decimal"
             autoComplete="off"
-            value={digitado.taxaEntrega}
-            onChange={(e) => mudar({ taxaEntrega: e.target.value })}
+            value={digitado.pedidoMinimo}
+            onChange={(e) => mudar({ pedidoMinimo: e.target.value })}
             onBlur={(e) => {
               const centavos = textoParaCentavos(e.target.value);
-              if (centavos === null) return;
-              const taxaEntrega = centavosParaTexto(centavos);
-              setDigitado((antes) => ({ ...antes, taxaEntrega }));
+              if (!centavos) return;
+              const pedidoMinimo = centavosParaTexto(centavos);
+              setDigitado((antes) => ({ ...antes, pedidoMinimo }));
             }}
           />
         )}

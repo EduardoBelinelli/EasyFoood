@@ -2,6 +2,7 @@
 
 import { useMemo, useRef, useState } from "react";
 import { FotoProduto } from "@/componentes/foto-produto";
+import { resumoEntrega } from "@/lib/bairros";
 import { adicionarItem, MAXIMO_LINHAS, substituirItem } from "@/lib/carrinho";
 import type { CardapioCliente, ProdutoCliente } from "@/lib/dados-cliente";
 import { centavosParaTexto } from "@/lib/dinheiro";
@@ -39,7 +40,11 @@ export function LojaCliente({ cardapio }: { cardapio: CardapioCliente }) {
     telefone: "",
     email: "",
     tipo: "retirada",
-    endereco: "",
+    bairroId: "",
+    rua: "",
+    numero: "",
+    complemento: "",
+    referencia: "",
     observacao: "",
   });
   const envio = useRef({ conteudo: "", chave: "" });
@@ -67,6 +72,17 @@ export function LojaCliente({ cardapio }: { cardapio: CardapioCliente }) {
         >
           {aberta ? "Aberta" : "Fechada"}
         </p>
+        {cardapio.aceitaEntrega && (
+          <div className="w-full text-stone-600">
+            <p>{resumoEntrega(cardapio.bairros)}</p>
+            {cardapio.pedidoMinimoCentavos > 0 && (
+              <p>
+                Pedido mínimo para entrega:{" "}
+                {centavosParaTexto(cardapio.pedidoMinimoCentavos)}
+              </p>
+            )}
+          </div>
+        )}
       </header>
       {!aberta && (
         <p role="status" className="cartao mx-4 mb-4 font-medium">

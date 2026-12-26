@@ -20,6 +20,8 @@ const PRODUTO_2 = "40000000-0000-4000-8000-000000000006";
 const CODIGO = "50000000-0000-4000-8000-000000000007";
 const BACON = "80000000-0000-4000-8000-000000000011";
 const QUEIJO = "80000000-0000-4000-8000-000000000012";
+const BAIRRO = "90000000-0000-4000-8000-000000000013";
+const BAIRRO_2 = "90000000-0000-4000-8000-000000000014";
 const CHAVE = "60000000-0000-4000-8000-000000000008";
 
 type Resposta = { data?: unknown; error?: { code?: string; message: string } };
@@ -64,8 +66,21 @@ const digitado = {
   telefone: "(11) 91234-5678",
   email: "ana@exemplo.com",
   tipo: "retirada" as const,
-  endereco: "",
+  bairroId: "",
+  rua: "",
+  numero: "",
+  complemento: "",
+  referencia: "",
   observacao: "",
+};
+const entrega = {
+  ...digitado,
+  tipo: "entrega" as const,
+  bairroId: BAIRRO,
+  rua: " Rua das Flores ",
+  numero: " s/n ",
+  complemento: "apto 4",
+  referencia: "",
 };
 
 beforeEach(() => {
@@ -232,22 +247,55 @@ describe("validarPedido", () => {
     ["email", { email: "" }],
     ["email", { email: "ana@exemplo" }],
     ["tipo", { tipo: "drone" }],
-    ["endereco", { tipo: "entrega", endereco: " " }],
+    ["bairroId", { ...entrega, bairroId: "" }],
+    ["bairroId", { ...entrega, bairroId: "Centro" }],
+    ["rua", { ...entrega, rua: " " }],
+    ["rua", { ...entrega, rua: "a".repeat(121) }],
+    ["numero", { ...entrega, numero: " " }],
+    ["numero", { ...entrega, numero: "1".repeat(21) }],
+    ["complemento", { ...entrega, complemento: "a".repeat(61) }],
+    ["referencia", { ...entrega, referencia: "a".repeat(101) }],
     ["observacao", { observacao: "a".repeat(301) }],
   ])("aponta erro em %s: %j", (campo, mudanca) => {
     expect(errosDe(mudanca)).toEqual([campo]);
   });
 
   it("na retirada, descarta o endereço", () => {
-    expect(validarPedido({ ...digitado, endereco: "Rua A" })).toMatchObject({
+    const comLixo = { ...entrega, tipo: "retirada" as const, rua: "a".repeat(999) };
+    expect(validarPedido(comLixo)).toMatchObject({
       ok: true,
-      dados: { nome: "Ana", endereco: "" },
+      dados: { nome: "Ana", endereco: null },
+    });
+  });
+
+  it("na entrega, aceita s/n e os tamanhos máximos", () => {
+    const limite = {
+      rua: "a".repeat(120),
+      numero: "1".repeat(20),
+      complemento: "a".repeat(60),
+      referencia: "a".repeat(100),
+    };
+    expect(errosDe({ ...entrega, ...limite })).toEqual([]);
+    expect(validarPedido(entrega)).toMatchObject({
+      dados: { endereco: { rua: "Rua das Flores", numero: "s/n" } },
+    });
+  });
+
+  it("diz o que falta no endereço", () => {
+    expect(validarPedido({ ...digitado, tipo: "entrega" })).toEqual({
+      ok: false,
+      erros: {
+        bairroId: "Escolha o bairro.",
+        rua: "Escreva a rua.",
+        numero: "Escreva o número. Se não tiver, escreva s/n.",
+      },
     });
   });
 
   it("não quebra com dados de tipo errado", () => {
     expect(validarPedido(null).ok).toBe(false);
     expect(validarPedido({ nome: 5, email: {} } as never).ok).toBe(false);
+    expect(validarPedido({ ...entrega, rua: 5, bairroId: {} } as never).ok).toBe(false);
   });
 });
 
@@ -274,7 +322,18 @@ describe("traduzirRecusa", () => {
       { erro: "opcoes_invalidas", nome: "X-Burger" },
       "As opções de “X-Burger” mudaram. Escolha de novo.",
     ],
-    [{ erro: "total_mudou" }, "O preço de um item mudou. Confira o novo total."],
+    [
+      { erro: "total_mudou" },
+      "O preço de um item ou a taxa de entrega mudou. Confira o novo total.",
+    ],
+    [
+      { erro: "bairro_indisponivel" },
+      "A loja parou de entregar nesse bairro. Escolha outro ou retire no local.",
+    ],
+    [
+      { erro: "abaixo_do_minimo", minimo_centavos: 2050 },
+      "O pedido mínimo para entrega é R$ 20,50.",
+    ],
     [{ erro: "itens_invalidos" }, "Não consegui enviar o pedido. Tente de novo."],
     [{}, "Não consegui enviar o pedido. Tente de novo."],
   ])("%j", (recusa, texto) => {
@@ -304,10 +363,45 @@ describe("enviarPedido", () => {
       p_telefone: "(11) 91234-5678",
       p_email: "ana@exemplo.com",
       p_tipo: "retirada",
-      p_endereco: "",
+      p_endereco: null,
       p_observacao: "",
       p_itens: [{ produto_id: PRODUTO, quantidade: 2, observacao: "", opcoes: [] }],
       p_total_visto: 2580,
+    });
+  });
+
+  it("na entrega, do bairro só vai o id: nome, taxa e mínimo adulterados não", async () => {
+    const adulterado = {
+      ...entrega,
+      taxa_centavos: 0,
+      taxaCentavos: 0,
+      nomeBairro: "Falso",
+      pedido_minimo_centavos: 0,
+    };
+    expect(await enviarPedido("x-tudo", CHAVE, adulterado, [item()], 1790)).toEqual({
+      ok: true,
+      codigo: CODIGO,
+    });
+    const enviado = rpc.mock.lastCall?.[1];
+    expect(enviado).toMatchObject({ p_tipo: "entrega", p_total_visto: 1790 });
+    expect(enviado.p_endereco).toEqual({
+      bairro_id: BAIRRO,
+      rua: "Rua das Flores",
+      numero: "s/n",
+      complemento: "apto 4",
+      referencia: "",
+    });
+    expect(JSON.stringify(enviado)).not.toMatch(/taxa|minimo|Falso/);
+  });
+
+  it("recusa do mínimo chega com o valor do banco", async () => {
+    rpc.mockResolvedValue({
+      data: { erro: "abaixo_do_minimo", minimo_centavos: 3000 },
+      error: null,
+    });
+    expect(await enviarPedido("x-tudo", CHAVE, entrega, [item()], 1790)).toEqual({
+      ok: false,
+      geral: "O pedido mínimo para entrega é R$ 30,00.",
     });
   });
 
@@ -343,7 +437,7 @@ describe("enviarPedido", () => {
     });
     expect(await enviar()).toEqual({
       ok: false,
-      geral: "O preço de um item mudou. Confira o novo total.",
+      geral: "O preço de um item ou a taxa de entrega mudou. Confira o novo total.",
     });
   });
 
@@ -401,7 +495,8 @@ describe("campos devolvidos ao cliente", () => {
     endereco: "endereço da loja",
     aberta: true,
     aceita_entrega: true,
-    taxa_entrega_centavos: 500,
+    taxa_entrega_centavos: 999,
+    pedido_minimo_centavos: 2000,
     ultimo_numero: 987,
   };
   const pedido = {
@@ -419,6 +514,8 @@ describe("campos devolvidos ao cliente", () => {
     cliente_telefone: "11912345678",
     cliente_email: "ana@exemplo.com",
     endereco_entrega: "Rua da Ana",
+    entrega_bairro: "Bairro da Ana",
+    entrega_referencia: "perto da praça",
   };
   const linha = {
     id: "id-item",
@@ -489,12 +586,22 @@ describe("campos devolvidos ao cliente", () => {
         { ...grupo, id: CODIGO, opcoes: [opcao], produto_grupos: [] },
       ],
     };
+    respostas.bairros_entrega = {
+      data: [
+        { id: BAIRRO, nome: "Centro", taxa_centavos: 500, loja_id: LOJA, ativo: true },
+        { id: BAIRRO_2, nome: "Água Branca", taxa_centavos: 0, loja_id: LOJA, ativo: true },
+      ],
+    };
     expect(await buscarCardapio("x-tudo")).toEqual({
       nome: "X-Tudo",
       slug: "x-tudo",
       aberta: true,
       aceitaEntrega: true,
-      taxaEntregaCentavos: 500,
+      pedidoMinimoCentavos: 2000,
+      bairros: [
+        { id: BAIRRO_2, nome: "Água Branca", taxaCentavos: 0 },
+        { id: BAIRRO, nome: "Centro", taxaCentavos: 500 },
+      ],
       categorias: [
         {
           id: CATEGORIA,
@@ -514,6 +621,8 @@ describe("campos devolvidos ao cliente", () => {
       ],
     });
     expect(comandos).toContainEqual(["grupos_opcoes.eq", "loja_id", LOJA]);
+    expect(comandos).toContainEqual(["bairros_entrega.eq", "loja_id", LOJA]);
+    expect(comandos).toContainEqual(["bairros_entrega.eq", "ativo", true]);
 
     // Obrigatório sem nenhuma opção disponível: o produto aparece esgotado.
     respostas.grupos_opcoes.data = [
@@ -528,6 +637,18 @@ describe("campos devolvidos ao cliente", () => {
     expect(esgotado?.categorias[0].produtos[0].disponivel).toBe(false);
   });
 
+  it.each([
+    ["sem bairro ativo", true, []],
+    ["com a entrega desligada", false, [{ id: BAIRRO, nome: "Centro", taxa_centavos: 0 }]],
+  ])("%s, não oferece entrega", async (_nome, aceita_entrega, bairros) => {
+    respostas.lojas = { data: { ...loja, aceita_entrega } };
+    respostas.bairros_entrega = { data: bairros };
+    expect(await buscarCardapio("x-tudo")).toMatchObject({
+      aceitaEntrega: false,
+      bairros: [],
+    });
+  });
+
   it("pedido: sem dados pessoais, na página e na consulta repetida", async () => {
     Object.assign(respostas, {
       pedidos: { data: pedido },
@@ -539,6 +660,8 @@ describe("campos devolvidos ao cliente", () => {
       params: Promise.resolve({ codigo: CODIGO }),
     });
     expect(await resposta.json()).toEqual(visivel);
+    const lidos = comandos.find(([comando]) => comando === "pedidos.select")?.[1];
+    expect(lidos).not.toMatch(/endereco|bairro|referencia|cliente/);
     expect(comandos).toContainEqual(["pedido_itens.eq", "pedido_id", "id-interno"]);
   });
 

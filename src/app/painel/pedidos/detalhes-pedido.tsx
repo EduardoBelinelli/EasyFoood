@@ -40,6 +40,9 @@ export function DetalhesPedido({ pedido, erro, aoCancelar, aoFechar }: Props) {
         {pedido.endereco_entrega && (
           <Linha rotulo="Endereço">{pedido.endereco_entrega}</Linha>
         )}
+        {pedido.entrega_referencia && (
+          <Linha rotulo="Ponto de referência">{pedido.entrega_referencia}</Linha>
+        )}
         {pedido.observacao && (
           <Linha rotulo="Observação do pedido">
             <span className="rounded bg-amber-100 px-2 font-semibold text-amber-950">

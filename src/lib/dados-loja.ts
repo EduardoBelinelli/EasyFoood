@@ -8,7 +8,7 @@ export type DigitadoLoja = {
   telefone: string;
   endereco: string;
   aceitaEntrega: boolean;
-  taxaEntrega: string;
+  pedidoMinimo: string;
 };
 
 export type ErrosLoja = Partial<Record<keyof DigitadoLoja, string>>;
@@ -20,7 +20,8 @@ export type DadosLoja = {
   telefone: string;
   endereco: string;
   aceita_entrega: boolean;
-  taxa_entrega_centavos: number;
+  /** Sem entrega, não vem: o mínimo que já estava gravado continua. */
+  pedido_minimo_centavos?: number;
 };
 
 export type ResultadoValidacao =
@@ -58,16 +59,14 @@ export function validarDadosLoja(
 
   if (endereco.length > 200) erros.endereco = "Use no máximo 200 letras.";
 
-  // Sem entrega, a taxa não aparece na tela e é gravada como zero.
-  let taxa = 0;
-  if (aceitaEntrega) {
-    const centavos = textoParaCentavos(texto(digitado?.taxaEntrega));
-    if (centavos === null) {
-      erros.taxaEntrega = "Escreva um valor como R$ 5,00. Se for grátis, R$ 0,00.";
-    } else taxa = centavos;
+  // Sem entrega, o pedido mínimo não aparece na tela. Vazio quer dizer sem mínimo.
+  const minimo = aceitaEntrega ? texto(digitado?.pedidoMinimo) : "";
+  const centavos = minimo ? textoParaCentavos(minimo) : 0;
+  if (centavos === null) {
+    erros.pedidoMinimo = "Escreva um valor como 20,00, ou deixe vazio.";
   }
 
-  if (Object.keys(erros).length > 0) return { ok: false, erros };
+  if (centavos === null || Object.keys(erros).length > 0) return { ok: false, erros };
   return {
     ok: true,
     dados: {
@@ -76,7 +75,7 @@ export function validarDadosLoja(
       telefone,
       endereco,
       aceita_entrega: aceitaEntrega,
-      taxa_entrega_centavos: taxa,
+      ...(aceitaEntrega && { pedido_minimo_centavos: centavos }),
     },
   };
 }

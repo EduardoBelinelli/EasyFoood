@@ -35,6 +35,7 @@ export function CartaoPedido({ pedido, agora, aoAbrir, aoMudar }: Props) {
           {pedido.cliente_nome} •{" "}
           <span className="font-semibold">
             {pedido.tipo === "entrega" ? "Entrega" : "Retirada"}
+            {pedido.entrega_bairro && ` • ${pedido.entrega_bairro}`}
           </span>
         </span>
         {pedido.observacao && (

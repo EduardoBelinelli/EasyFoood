@@ -13,6 +13,9 @@ export type PedidoPainel = {
   cliente_nome: string;
   cliente_telefone: string;
   endereco_entrega: string | null;
+  /** Nulos na retirada e nos pedidos de antes dos bairros. */
+  entrega_bairro: string | null;
+  entrega_referencia: string | null;
   observacao: string;
   subtotal_centavos: number;
   taxa_entrega_centavos: number;
@@ -39,7 +42,7 @@ export async function buscarPedidosDaLoja(): Promise<ListaPedidos> {
   const { data, error } = await supabase
     .from("pedidos")
     .select(
-      "id, numero, status, tipo, cliente_nome, cliente_telefone, endereco_entrega, observacao, subtotal_centavos, taxa_entrega_centavos, total_centavos, pago_em, atualizado_em, pedido_itens(nome, quantidade, observacao, opcoes)",
+      "id, numero, status, tipo, cliente_nome, cliente_telefone, endereco_entrega, entrega_bairro, entrega_referencia, observacao, subtotal_centavos, taxa_entrega_centavos, total_centavos, pago_em, atualizado_em, pedido_itens(nome, quantidade, observacao, opcoes)",
     )
     .eq("loja_id", loja.id)
     .eq("pagamento_status", "pago")

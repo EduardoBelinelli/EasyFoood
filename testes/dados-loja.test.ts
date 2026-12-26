@@ -7,7 +7,7 @@ const certo: DigitadoLoja = {
   telefone: "(11) 91234-5678",
   endereco: "Rua A, 10",
   aceitaEntrega: true,
-  taxaEntrega: "R$ 5,00",
+  pedidoMinimo: "R$ 20,00",
 };
 
 function errosDe(mudanca: Partial<DigitadoLoja>) {
@@ -25,7 +25,7 @@ describe("validarDadosLoja", () => {
         telefone: "(11) 91234-5678",
         endereco: "Rua A, 10",
         aceita_entrega: true,
-        taxa_entrega_centavos: 500,
+        pedido_minimo_centavos: 2000,
       },
     });
   });
@@ -42,21 +42,34 @@ describe("validarDadosLoja", () => {
     ["telefone", { telefone: "1234" }],
     ["telefone", { telefone: "11 91234-5678 ramal" }],
     ["endereco", { endereco: "a".repeat(201) }],
-    ["taxaEntrega", { taxaEntrega: "" }],
-    ["taxaEntrega", { taxaEntrega: "-1" }],
+    ["pedidoMinimo", { pedidoMinimo: "abc" }],
+    ["pedidoMinimo", { pedidoMinimo: "-1" }],
   ])("aponta erro em %s: %j", (campo, mudanca) => {
     expect(errosDe(mudanca)).toEqual([campo]);
   });
 
-  it("sem entrega, ignora a taxa digitada e grava zero", () => {
+  it.each(["", " ", "0", "R$ 0,00"])("pedido mínimo %j é sem mínimo", (pedidoMinimo) => {
+    expect(validarDadosLoja({ ...certo, pedidoMinimo })).toMatchObject({
+      ok: true,
+      dados: { pedido_minimo_centavos: 0 },
+    });
+  });
+
+  it("sem entrega, ignora o mínimo digitado e não mexe no que está gravado", () => {
     const resultado = validarDadosLoja({
       ...certo,
       aceitaEntrega: false,
-      taxaEntrega: "abc",
+      pedidoMinimo: "abc",
     });
-    expect(resultado).toMatchObject({
+    expect(resultado).toEqual({
       ok: true,
-      dados: { aceita_entrega: false, taxa_entrega_centavos: 0 },
+      dados: {
+        nome: "Lanchonete do João",
+        slug: "lanchonete-do-joao",
+        telefone: "(11) 91234-5678",
+        endereco: "Rua A, 10",
+        aceita_entrega: false,
+      },
     });
   });
 

@@ -1,5 +1,6 @@
 import "server-only";
 import { cache } from "react";
+import { emOrdemAlfabetica, type Bairro, type BairroCliente } from "./bairros";
 import { idValido, type Grupo } from "./cardapio";
 import { enderecoFoto } from "./foto";
 import { faltaOpcao, type Escolha, type GrupoCliente } from "./opcoes";
@@ -25,8 +26,11 @@ export type CardapioCliente = {
   nome: string;
   slug: string;
   aberta: boolean;
+  /** Só com a entrega ligada e pelo menos um bairro ativo. */
   aceitaEntrega: boolean;
-  taxaEntregaCentavos: number;
+  /** Vale só para entrega e compara com o subtotal. Zero: sem mínimo. */
+  pedidoMinimoCentavos: number;
+  bairros: BairroCliente[];
   categorias: { id: string; nome: string; produtos: ProdutoCliente[] }[];
 };
 
@@ -37,13 +41,13 @@ export const buscarCardapio = cache(
     const supabase = criarClienteSecreto();
     const { data: loja, error } = await supabase
       .from("lojas")
-      .select("id, nome, slug, aberta, aceita_entrega, taxa_entrega_centavos")
+      .select("id, nome, slug, aberta, aceita_entrega, pedido_minimo_centavos")
       .eq("slug", slug)
       .maybeSingle();
     if (error) throw new Error(`Falha ao ler a loja: ${error.message}`);
     if (!loja) return null;
 
-    const [categorias, produtos, grupos] = await Promise.all([
+    const [categorias, produtos, grupos, bairros] = await Promise.all([
       supabase
         .from("categorias")
         .select("id, nome")
@@ -69,8 +73,15 @@ export const buscarCardapio = cache(
         .order("ordem", { referencedTable: "opcoes" })
         .order("id", { referencedTable: "opcoes" })
         .overrideTypes<Grupo[], { merge: false }>(),
+      supabase
+        .from("bairros_entrega")
+        .select("id, nome, taxa_centavos")
+        .eq("loja_id", loja.id)
+        .eq("ativo", true)
+        .overrideTypes<Omit<Bairro, "ativo">[], { merge: false }>(),
     ]);
-    const falha = categorias.error ?? produtos.error ?? grupos.error;
+    const falha =
+      categorias.error ?? produtos.error ?? grupos.error ?? bairros.error;
     if (falha) throw new Error(`Falha ao ler o cardápio: ${falha.message}`);
 
     const gruposDaLoja = (grupos.data ?? []).map((grupo) => ({
@@ -93,12 +104,21 @@ export const buscarCardapio = cache(
         .filter(({ usadoEm }) => usadoEm.has(id))
         .map(({ grupo }) => grupo);
 
+    const atendidos = loja.aceita_entrega
+      ? emOrdemAlfabetica(bairros.data ?? [])
+      : [];
+
     return {
       nome: loja.nome,
       slug: loja.slug,
       aberta: loja.aberta,
-      aceitaEntrega: loja.aceita_entrega,
-      taxaEntregaCentavos: loja.taxa_entrega_centavos,
+      aceitaEntrega: atendidos.length > 0,
+      pedidoMinimoCentavos: loja.pedido_minimo_centavos,
+      bairros: atendidos.map(({ id, nome, taxa_centavos }) => ({
+        id,
+        nome,
+        taxaCentavos: taxa_centavos,
+      })),
       categorias: (categorias.data ?? [])
         .map(({ id, nome }) => ({
           id,
