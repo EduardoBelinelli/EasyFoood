@@ -1,5 +1,5 @@
 import "server-only";
-import { exigirLoja } from "./acesso";
+import { exigirDono } from "./acesso";
 import { inicioDoDia } from "./horario";
 import { criarClienteServidor } from "./supabase/servidor";
 
@@ -40,7 +40,7 @@ export async function buscarNumeros(
   periodo: Periodo,
   agora: Date,
 ): Promise<Numeros | null> {
-  const loja = await exigirLoja();
+  const loja = await exigirDono();
   const supabase = await criarClienteServidor();
   const { data, error } = await supabase
     .rpc("numeros_da_loja", {

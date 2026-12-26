@@ -1,19 +1,29 @@
 import type { Metadata } from "next";
-import { buscarLoja } from "@/lib/acesso";
+import { acessoEncerrado, buscarLojaDoDono } from "@/lib/acesso";
 import { emOrdemAlfabetica, type Bairro } from "@/lib/bairros";
 import { buscarEntregadores } from "@/lib/dados-entregadores";
+import { buscarFuncionario } from "@/lib/dados-funcionarios";
 import { configSupabase } from "@/lib/supabase/config";
 import { criarClienteServidor } from "@/lib/supabase/servidor";
 import { Aparencia } from "./aparencia";
 import { BairrosEntrega } from "./bairros";
 import { Entregadores } from "./entregadores";
 import { FormularioLoja } from "./formulario-loja";
+import { Funcionarios } from "./funcionarios";
 
 export const metadata: Metadata = { title: "Loja" };
 
 export default async function PaginaLoja() {
   if (!configSupabase()) return null; // o layout mostra o aviso
-  const loja = await buscarLoja(); // também exige o login
+  // O botão "Sair" fica no cabeçalho.
+  if (await acessoEncerrado()) {
+    return (
+      <h1 className="cartao text-lg font-semibold">
+        Seu acesso foi encerrado. Fale com o dono da lanchonete.
+      </h1>
+    );
+  }
+  const loja = await buscarLojaDoDono(); // também exige o login
 
   return (
     <>
@@ -28,6 +38,7 @@ export default async function PaginaLoja() {
           <Entregadores entregadores={await buscarEntregadores(loja.id)} />
         </>
       )}
+      {loja && <Funcionarios busca={await buscarFuncionario(loja.id)} />}
     </>
   );
 }

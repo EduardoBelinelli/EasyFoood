@@ -26,15 +26,18 @@ export async function mudarAberta(aberta: boolean): Promise<{ ok: boolean }> {
   if (typeof aberta !== "boolean") return { ok: false };
 
   const supabase = await criarClienteServidor();
+  // O funcionário não altera a tabela lojas: a função do 011 muda só esta coluna.
   // O single() acusa erro se nenhuma linha foi alterada.
-  const { error } = await supabase
-    .from("lojas")
-    .update({ aberta })
-    .eq("id", loja.id)
-    .select("id")
-    .single();
-  if (error) {
-    console.error("Falha ao abrir ou fechar a loja:", error.code, error.message);
+  const { data, error } = await (loja.papel === "funcionario"
+    ? supabase.rpc("mudar_aberta", { p_aberta: aberta })
+    : supabase
+        .from("lojas")
+        .update({ aberta })
+        .eq("id", loja.id)
+        .select("id")
+        .single());
+  if (error || !data) {
+    console.error("Falha ao abrir ou fechar a loja:", error?.code, error?.message);
     return { ok: false };
   }
   revalidatePath("/painel", "layout");

@@ -30,7 +30,7 @@ vi.mock("next/navigation", () => ({
   useRouter: () => ({}),
   unstable_rethrow: () => {},
 }));
-vi.mock("@/lib/acesso", () => ({ exigirLoja: async () => ({ id: LOJA }) }));
+vi.mock("@/lib/acesso", () => ({ exigirDono: async () => ({ id: LOJA }) }));
 vi.mock("@/lib/supabase/servidor", () => ({
   criarClienteServidor: async () => ({
     from(tabela: string) {

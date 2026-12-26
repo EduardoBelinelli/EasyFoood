@@ -4,7 +4,7 @@ Sistema para lanchonetes de bairro: o restaurante monta o cardápio e recebe ped
 
 Já está pronto:
 
-- **Painel do restaurante:** login, dados da loja, banner, logo e cor do cardápio, bairros de entrega com a taxa de cada um, pedido mínimo, entregadores, cadastro do cardápio, com fotos, adicionais e opções (como bacon, ponto da carne e tamanho, cada um com foto e descrição, se quiser), e pedidos pagos chegando ao vivo, com aviso sonoro. A entrega tem a etapa **Saiu para entrega**, e o pedido pronto pode ser mandado a um entregador pelo WhatsApp. O **Dashboard** mostra os pedidos e o dinheiro de hoje, dos últimos 7 dias ou do mês, com as taxas de entrega separadas.
+- **Painel do restaurante:** login, dados da loja, banner, logo e cor do cardápio, bairros de entrega com a taxa de cada um, pedido mínimo, entregadores, cadastro do cardápio, com fotos, adicionais e opções (como bacon, ponto da carne e tamanho, cada um com foto e descrição, se quiser), e pedidos pagos chegando ao vivo, com aviso sonoro. A entrega tem a etapa **Saiu para entrega**, e o pedido pronto pode ser mandado a um entregador pelo WhatsApp. O **Dashboard** mostra os pedidos e o dinheiro de hoje, dos últimos 7 dias ou do mês, com as taxas de entrega separadas. O dono pode cadastrar **1 funcionário**, com login próprio, que cuida dos pedidos e do cardápio, mas não vê o Dashboard nem os dados da loja.
 - **Tela do cliente:** cardápio em `/loja/{endereço da loja}`, com o visual de cada loja, busca de produtos, escolha de adicionais e opções, carrinho, entrega por bairro ou retirada, pedido e acompanhamento. O cliente compra sem conta ou entra só com o telefone, vê os pedidos em **Meus pedidos** e, com conta, pode pedir de novo. Sem conta, os pedidos ficam guardados no navegador por 12 horas. Na tela do pedido, dá para mandar o comprovante para o WhatsApp da loja.
 
 O sistema só abre o WhatsApp com a mensagem pronta: quem toca em enviar é a pessoa. Mandar o comprovante **não** marca o pedido como pago.
@@ -26,7 +26,7 @@ Você precisa do [Node.js](https://nodejs.org) versão 22 ou mais nova e de uma 
 
 ### 2. Criar as tabelas
 
-Rode os dez arquivos da pasta `sql`, um de cada vez e nesta ordem:
+Rode os onze arquivos da pasta `sql`, um de cada vez e nesta ordem:
 
 1. `sql/001_base.sql`: tabelas e segurança.
 2. `sql/002_fotos.sql`: lugar das imagens: fotos dos produtos e dos adicionais, banner e logo.
@@ -38,6 +38,7 @@ Rode os dez arquivos da pasta `sql`, um de cada vez e nesta ordem:
 8. `sql/008_entregadores.sql`: etapa "Saiu para entrega" e entregadores.
 9. `sql/009_foto_opcoes.sql`: foto e descrição dos adicionais e opções.
 10. `sql/010_dashboard.sql`: números do Dashboard.
+11. `sql/011_funcionario.sql`: funcionário com login próprio.
 
 Para cada um:
 
@@ -47,7 +48,7 @@ Para cada um:
 
 Pode rodar de novo se precisar: eles não apagam dados. A única exceção é o `007`, que apaga de vez os e-mails dos clientes guardados em pedidos antigos.
 
-> **Atenção:** se rodar o `001` de novo, rode o `005`, o `006` e o `007` depois. Se rodar o `003` de novo, rode o `005` e o `007` depois. Se rodar o `004` de novo, rode o `005`, o `007` e o `009` depois, nessa ordem. Se rodar o `005` de novo, rode o `007` depois. Sem isso, o sistema deixa de funcionar direito.
+> **Atenção:** se rodar o `001` de novo, rode o `005`, o `006` e o `007` depois. Se rodar o `003` de novo, rode o `005` e o `007` depois. Se rodar o `004` de novo, rode o `005`, o `007` e o `009` depois, nessa ordem. Se rodar o `005` de novo, rode o `007` depois. Se rodar de novo o `001`, o `002`, o `004`, o `008` ou o `010`, rode o `011` por último. Sem isso, o sistema deixa de funcionar direito.
 
 Se você já usava o sistema, rode só os arquivos que ainda não rodou, **antes** de abrir a versão nova. Depois do `005`, cadastre os bairros em **Loja**: a entrega fica desligada até existir pelo menos um.
 
@@ -64,7 +65,7 @@ Assim, só entra quem você cadastrar.
 2. Clique em **Add user** e em **Create new user**.
 3. Preencha o e-mail e a senha, deixe **Auto Confirm User** marcado e confirme.
 
-Faça isso para cada lanchonete. Cada login tem uma loja só.
+Faça isso para cada lanchonete. Cada login tem uma loja só. O funcionário não é cadastrado aqui: quem cadastra é o dono, no painel, em **Loja**.
 
 ### 5. Achar as três chaves
 

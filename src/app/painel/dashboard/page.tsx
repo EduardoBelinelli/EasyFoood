@@ -13,7 +13,7 @@ export default async function PaginaDashboard({
   if (!configSupabase()) return null; // o layout mostra o aviso
   const periodo = lerPeriodo((await searchParams).periodo);
   const agora = new Date();
-  const numeros = await buscarNumeros(periodo, agora); // também exige login e loja
+  const numeros = await buscarNumeros(periodo, agora); // também exige o dono
 
   return (
     <>

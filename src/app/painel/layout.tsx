@@ -15,7 +15,7 @@ export default async function LayoutPainel({ children }: LayoutProps<"/painel">)
 
   return (
     <div className="min-h-dvh pb-barra">
-      {loja && <MenuPainel />}
+      {loja && <MenuPainel funcionario={loja.papel === "funcionario"} />}
       <header className="flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-stone-200 bg-white px-4 py-2">
         <p className="min-w-0 flex-1 truncate text-lg font-bold">
           {loja?.nome ?? NOME_SISTEMA}

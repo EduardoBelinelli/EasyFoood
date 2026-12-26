@@ -5,6 +5,8 @@ import { cache } from "react";
 import type { Cor } from "./aparencia";
 import { criarClienteServidor } from "./supabase/servidor";
 
+export type Papel = "dono" | "funcionario";
+
 export type Loja = {
   id: string;
   nome: string;
@@ -17,7 +19,12 @@ export type Loja = {
   logo_caminho: string | null;
   banner_caminho: string | null;
   cor: Cor;
+  /** O que quem está logado é nesta loja. */
+  papel: Papel;
 };
+
+const COLUNAS =
+  "id, nome, slug, telefone, endereco, aberta, aceita_entrega, pedido_minimo_centavos, logo_caminho, banner_caminho, cor";
 
 type Situacao =
   | { tipo: "logado"; usuario: User }
@@ -54,24 +61,53 @@ export async function exigirUsuario(): Promise<User> {
   return situacao.usuario;
 }
 
-/** Loja do restaurante logado, ou null no primeiro acesso. */
+/** O papel fica no login, e só a chave secreta o grava. */
+function ehFuncionario(usuario: User): boolean {
+  return usuario.app_metadata?.papel === ("funcionario" satisfies Papel);
+}
+
+/** Loja de quem está logado: a do dono ou a do funcionário. Null se não houver. */
 export const buscarLoja = cache(async (): Promise<Loja | null> => {
   const usuario = await exigirUsuario();
   const supabase = await criarClienteServidor();
+  if (ehFuncionario(usuario)) {
+    const { data, error } = await supabase
+      .from("funcionarios")
+      .select(`loja:lojas(${COLUNAS})`)
+      .eq("usuario_id", usuario.id)
+      .maybeSingle<{ loja: Omit<Loja, "papel"> | null }>();
+    if (error) throw new Error(`Falha ao ler a loja: ${error.message}`);
+    return data?.loja ? { ...data.loja, papel: "funcionario" } : null;
+  }
   const { data, error } = await supabase
     .from("lojas")
-    .select(
-      "id, nome, slug, telefone, endereco, aberta, aceita_entrega, pedido_minimo_centavos, logo_caminho, banner_caminho, cor",
-    )
+    .select(COLUNAS)
     .eq("dono_id", usuario.id)
-    .maybeSingle<Loja>();
+    .maybeSingle<Omit<Loja, "papel">>();
   if (error) throw new Error(`Falha ao ler a loja: ${error.message}`);
-  return data;
+  return data && { ...data, papel: "dono" };
 });
 
-/** Exige login e loja criada. Sem loja, vai para /painel/loja. */
+/** Exige login e loja, do dono ou do funcionário. Sem loja, vai para /painel/loja. */
 export async function exigirLoja(): Promise<Loja> {
   const loja = await buscarLoja();
   if (!loja) redirect("/painel/loja");
   return loja;
+}
+
+/** Loja do dono, ou null no primeiro acesso. Funcionário vai para /painel. */
+export async function buscarLojaDoDono(): Promise<Loja | null> {
+  if (ehFuncionario(await exigirUsuario())) redirect("/painel");
+  return buscarLoja();
+}
+
+/** Como exigirLoja, mas só para o dono. Funcionário vai para /painel. */
+export async function exigirDono(): Promise<Loja> {
+  await buscarLojaDoDono();
+  return exigirLoja();
+}
+
+/** Login de funcionário que não tem mais loja. Ele nunca pode criar uma. */
+export async function acessoEncerrado(): Promise<boolean> {
+  return ehFuncionario(await exigirUsuario()) && !(await buscarLoja());
 }

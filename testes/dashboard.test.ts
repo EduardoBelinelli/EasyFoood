@@ -11,7 +11,7 @@ const { exigirLoja, rpc, single } = vi.hoisted(() => ({
   single: vi.fn(),
 }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
-vi.mock("@/lib/acesso", () => ({ exigirLoja }));
+vi.mock("@/lib/acesso", () => ({ exigirDono: exigirLoja }));
 vi.mock("@/lib/supabase/config", () => ({ configSupabase: () => ({}) }));
 vi.mock("@/lib/supabase/servidor", () => ({
   criarClienteServidor: async () => ({ rpc }),

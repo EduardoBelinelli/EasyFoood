@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { buscarLoja, exigirLoja, exigirUsuario } from "@/lib/acesso";
+import { buscarLojaDoDono, exigirDono, exigirUsuario } from "@/lib/acesso";
 import { corValida, type Cor, type ImagemLoja } from "@/lib/aparencia";
 import {
   validarBairro,
@@ -43,10 +43,10 @@ export async function salvarLoja(
   digitado: DigitadoLoja,
 ): Promise<ResultadoSalvar> {
   const usuario = await exigirUsuario();
+  const loja = await buscarLojaDoDono();
   const validacao = validarDadosLoja(digitado);
   if (!validacao.ok) return validacao;
 
-  const loja = await buscarLoja();
   const supabase = await criarClienteServidor();
   const tabela = supabase.from("lojas");
   // O single() acusa erro se nenhuma linha foi gravada.
@@ -78,7 +78,7 @@ export async function salvarBairro(
   id: string | null,
   digitado: DigitadoBairro,
 ): Promise<ResultadoBairro> {
-  const loja = await exigirLoja();
+  const loja = await exigirDono();
   if (id !== null && !idValido(id)) return FALHA_BAIRRO;
   const validacao = validarBairro(digitado);
   if (!validacao.ok) return validacao;
@@ -109,7 +109,7 @@ export async function mudarBairroAtivo(
   id: string,
   ativo: boolean,
 ): Promise<Resultado> {
-  const loja = await exigirLoja();
+  const loja = await exigirDono();
   if (!idValido(id) || typeof ativo !== "boolean") return FALHA;
 
   const supabase = await criarClienteServidor();
@@ -129,7 +129,7 @@ export async function mudarBairroAtivo(
 }
 
 export async function excluirBairro(id: string): Promise<Resultado> {
-  const loja = await exigirLoja();
+  const loja = await exigirDono();
   if (!idValido(id)) return FALHA;
 
   const supabase = await criarClienteServidor();
@@ -151,7 +151,7 @@ export async function salvarEntregador(
   id: string | null,
   digitado: DigitadoEntregador,
 ): Promise<ResultadoEntregador> {
-  const loja = await exigirLoja();
+  const loja = await exigirDono();
   const falha: ResultadoEntregador = { ok: false, erros: {}, geral: ERRO_SALVAR };
   if (id !== null && !idValido(id)) return falha;
   const validacao = validarEntregador(digitado);
@@ -180,7 +180,7 @@ export async function salvarEntregador(
 }
 
 export async function excluirEntregador(id: string): Promise<Resultado> {
-  const loja = await exigirLoja();
+  const loja = await exigirDono();
   if (!idValido(id)) return FALHA;
 
   const supabase = await criarClienteServidor();
@@ -202,7 +202,7 @@ export async function salvarImagem(
   qual: ImagemLoja,
   foto: File | null,
 ): Promise<Resultado> {
-  const loja = await exigirLoja();
+  const loja = await exigirDono();
   if (qual !== "banner" && qual !== "logo") return FALHA;
   const coluna = `${qual}_caminho` as const;
   const antiga = loja[coluna];
@@ -237,7 +237,7 @@ export async function salvarImagem(
 }
 
 export async function mudarCor(cor: Cor): Promise<Resultado> {
-  const loja = await exigirLoja();
+  const loja = await exigirDono();
   if (!corValida(cor)) return FALHA;
 
   const supabase = await criarClienteServidor();

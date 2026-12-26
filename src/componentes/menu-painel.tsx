@@ -16,6 +16,16 @@ const ITENS = [
   { href: "/painel/loja", nome: "Loja", icone: ICONE_FACHADA },
 ];
 
-export function MenuPainel() {
-  return <BarraMenu rotulo="Menu do painel" itens={ITENS} atual={usePathname()} />;
+const DO_FUNCIONARIO = ITENS.filter(({ nome }) =>
+  ["Pedidos", "Cardápio"].includes(nome),
+);
+
+export function MenuPainel({ funcionario = false }: { funcionario?: boolean }) {
+  return (
+    <BarraMenu
+      rotulo="Menu do painel"
+      itens={funcionario ? DO_FUNCIONARIO : ITENS}
+      atual={usePathname()}
+    />
+  );
 }

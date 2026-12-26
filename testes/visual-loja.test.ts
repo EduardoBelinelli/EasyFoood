@@ -49,7 +49,7 @@ const { passos, respostas, loja, supabase } = vi.hoisted(() => {
 vi.mock("@/lib/supabase/servidor", () => ({
   criarClienteServidor: async () => supabase,
 }));
-vi.mock("@/lib/acesso", () => ({ exigirLoja: async () => loja }));
+vi.mock("@/lib/acesso", () => ({ exigirDono: async () => loja }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn(), refresh: vi.fn() }));
 vi.mock("next/navigation", () => ({
   useRouter: () => ({}),

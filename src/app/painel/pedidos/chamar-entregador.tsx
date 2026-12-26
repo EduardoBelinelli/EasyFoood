@@ -56,9 +56,11 @@ export function ChamarEntregador({ pedido }: { pedido: PedidoPainel }) {
             {dados.entregadores.length === 0 ? (
               <>
                 <p>Nenhum entregador cadastrado.</p>
-                <Link href="/painel/loja" className="botao">
-                  Cadastrar entregador
-                </Link>
+                {dados.podeCadastrar && (
+                  <Link href="/painel/loja" className="botao">
+                    Cadastrar entregador
+                  </Link>
+                )}
               </>
             ) : (
               <ul className="flex flex-col gap-2">

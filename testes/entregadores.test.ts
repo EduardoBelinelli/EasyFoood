@@ -33,14 +33,15 @@ vi.mock("next/navigation", () => ({
   useRouter: () => ({}),
   unstable_rethrow: () => {},
 }));
-vi.mock("@/lib/acesso", () => ({
-  exigirLoja: async () => ({
+vi.mock("@/lib/acesso", () => {
+  const exigirLoja = async () => ({
     id: LOJA,
     nome: "X-Tudo",
     endereco: "Av. Central, 1",
     telefone: "segredo",
-  }),
-}));
+  });
+  return { exigirLoja, exigirDono: exigirLoja };
+});
 vi.mock("@/lib/supabase/servidor", () => ({
   criarClienteServidor: async () => ({
     from(tabela: string) {

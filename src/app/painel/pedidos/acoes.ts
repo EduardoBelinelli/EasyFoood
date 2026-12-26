@@ -48,16 +48,22 @@ export async function mudarEtapa(
 export type ParaChamar = {
   loja: { nome: string; endereco: string };
   entregadores: Entregador[];
+  /** Só o dono cadastra entregador. */
+  podeCadastrar: boolean;
 };
 
 /** O que a janela "Chamar entregador" precisa, sempre da loja do login. */
 export async function buscarParaChamar(): Promise<
   { ok: true; dados: ParaChamar } | { ok: false; erro: string }
 > {
-  const { id, nome, endereco } = await exigirLoja();
+  const { id, nome, endereco, papel } = await exigirLoja();
   try {
     const entregadores = await buscarEntregadores(id);
-    return { ok: true, dados: { loja: { nome, endereco }, entregadores } };
+    const podeCadastrar = papel === "dono";
+    return {
+      ok: true,
+      dados: { loja: { nome, endereco }, entregadores, podeCadastrar },
+    };
   } catch (falha) {
     console.error(falha);
     return { ok: false, erro: ERRO_ENTREGADORES };
