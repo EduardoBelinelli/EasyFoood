@@ -17,6 +17,16 @@ export function normalizarTelefone(texto: unknown): string | null {
   return /^[1-9]{2}\d{8,9}$/.test(numeros) ? numeros : null;
 }
 
+/** O Supabase guarda o telefone do login com o 55 na frente: "5511912345678". */
+export function telefoneParaSupabase(numeros: string): string {
+  return `55${numeros}`;
+}
+
+/** O caminho de volta. Null se o login não tem telefone, ou se não é do Brasil. */
+export function telefoneDoSupabase(guardado: string | null | undefined): string | null {
+  return guardado ? normalizarTelefone(`+${guardado}`) : null;
+}
+
 /** "11912345678" vira "(11) 91234-5678". */
 export function mostrarTelefone(numeros: string): string {
   return numeros.replace(/^(\d{2})(\d+)(\d{4})$/, "($1) $2-$3");

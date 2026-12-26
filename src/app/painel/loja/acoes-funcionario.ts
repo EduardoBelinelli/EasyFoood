@@ -2,13 +2,10 @@
 
 import { revalidatePath } from "next/cache";
 import { exigirDono, type Papel } from "@/lib/acesso";
-import {
-  erroDaSenha,
-  validarFuncionario,
-  type DigitadoFuncionario,
-  type ErrosFuncionario,
-} from "@/lib/funcionarios";
+import { erroDaSenha } from "@/lib/funcionarios";
+import { validarLogin, type DigitadoLogin, type ErrosLogin } from "@/lib/login-cliente";
 import { criarClienteSecreto } from "@/lib/supabase/secreta";
+import { telefoneParaSupabase } from "@/lib/telefone";
 import type { Resultado } from "../cardapio/acoes";
 import { ERRO_SALVAR } from "./mensagens";
 
@@ -17,21 +14,22 @@ import { ERRO_SALVAR } from "./mensagens";
 
 export type ResultadoFuncionario =
   | { ok: true }
-  | { ok: false; erros: ErrosFuncionario; geral?: string };
+  | { ok: false; erros: ErrosLogin; geral?: string };
 
 type Supabase = ReturnType<typeof criarClienteSecreto>;
 
 const FALHA: ResultadoFuncionario = { ok: false, erros: {}, geral: ERRO_SALVAR };
 const PAPEL: Papel = "funcionario";
+const TELEFONE_EM_USO: ResultadoFuncionario = {
+  ok: false,
+  erros: { telefone: "Este telefone já está em uso." },
+};
 
-/** O que o Supabase recusou no e-mail ou na senha. */
+/** O que o Supabase recusou no telefone ou na senha. */
 function recusa(error: { code?: string; message: string }): ResultadoFuncionario {
   switch (error.code) {
-    case "email_exists":
-    case "user_already_exists":
-      return { ok: false, erros: { email: "Este e-mail já está em uso." } };
-    case "email_address_invalid":
-      return { ok: false, erros: { email: "Escreva um e-mail válido." } };
+    case "phone_exists":
+      return TELEFONE_EM_USO;
     // O projeto pode exigir mais do que os 8 caracteres.
     case "weak_password":
       return { ok: false, erros: { senha: "Escolha uma senha mais forte." } };
@@ -64,12 +62,12 @@ function limiteAtingido(): ResultadoFuncionario {
 }
 
 export async function cadastrarFuncionario(
-  digitado: DigitadoFuncionario,
+  digitado: DigitadoLogin,
 ): Promise<ResultadoFuncionario> {
   const loja = await exigirDono();
-  const validacao = validarFuncionario(digitado);
+  const validacao = validarLogin(digitado);
   if (!validacao.ok) return validacao;
-  const { nome, email, senha } = validacao.dados;
+  const { usuario, telefone, senha } = validacao.dados;
 
   const supabase = criarClienteSecreto();
   const atual = await buscarId(supabase, loja.id);
@@ -77,22 +75,23 @@ export async function cadastrarFuncionario(
   if (atual.id) return limiteAtingido();
 
   const { data, error } = await supabase.auth.admin.createUser({
-    email,
+    phone: telefoneParaSupabase(telefone),
     password: senha,
-    email_confirm: true,
-    app_metadata: { papel: PAPEL },
+    phone_confirm: true, // sem isso, o Supabase tentaria mandar um SMS
+    app_metadata: { papel: PAPEL, usuario },
   });
   if (error) return recusa(error);
 
   const novo = data.user.id;
   const { error: erroLinha } = await supabase
     .from("funcionarios")
-    .insert({ loja_id: loja.id, usuario_id: novo, nome, email });
+    .insert({ loja_id: loja.id, usuario_id: novo, nome: usuario, telefone });
   if (erroLinha) {
     console.error("Falha ao gravar:", erroLinha.code, erroLinha.message);
     // Só o login criado agora. Se a linha tiver sido gravada, some junto.
     const { error: erroApagar } = await supabase.auth.admin.deleteUser(novo);
     if (erroApagar) console.error("Sobrou um login:", novo, erroApagar.message);
+    if (erroLinha.message.includes("funcionarios_telefone_key")) return TELEFONE_EM_USO;
     // 23505: outro cadastro chegou antes, e o banco só aceita um.
     return erroLinha.code === "23505" ? limiteAtingido() : FALHA;
   }

@@ -19,7 +19,7 @@ Ainda não está pronto: **o pagamento é de teste, nenhum valor é cobrado**, e
 
 ## Como ligar pela primeira vez
 
-Você precisa do [Node.js](https://nodejs.org) versão 22 ou mais nova e de uma conta no [Supabase](https://supabase.com). Os nomes dos menus do Supabase estão em inglês e podem mudar um pouco com o tempo.
+Você precisa do [Node.js](https://nodejs.org) versão 22.18 ou mais nova e de uma conta no [Supabase](https://supabase.com). Os nomes dos menus do Supabase estão em inglês e podem mudar um pouco com o tempo.
 
 ### 1. Criar o projeto no Supabase
 
@@ -30,7 +30,7 @@ Você precisa do [Node.js](https://nodejs.org) versão 22 ou mais nova e de uma 
 
 ### 2. Criar as tabelas
 
-Rode os doze arquivos da pasta `sql`, um de cada vez e nesta ordem:
+Rode os quatorze arquivos da pasta `sql`, um de cada vez e nesta ordem. **Se você já tem logins com e-mail, não rode o `014` agora:** siga antes a seção [Se você já usava com e-mail](#se-você-já-usava-com-e-mail).
 
 1. `sql/001_base.sql`: tabelas e segurança.
 2. `sql/002_fotos.sql`: lugar das imagens: fotos dos produtos e dos adicionais, banner e logo.
@@ -44,6 +44,8 @@ Rode os doze arquivos da pasta `sql`, um de cada vez e nesta ordem:
 10. `sql/010_dashboard.sql`: números do Dashboard.
 11. `sql/011_funcionario.sql`: funcionário com login próprio.
 12. `sql/012_login_cliente.sql`: usuário e senha na conta do cliente.
+13. `sql/013_login_loja.sql`: telefone do funcionário, para o login sem e-mail.
+14. `sql/014_apagar_emails.sql`: apaga os e-mails dos logins do painel.
 
 Para cada um:
 
@@ -51,28 +53,21 @@ Para cada um:
 2. Abra o arquivo, copie tudo e cole lá.
 3. Clique em **Run**. Tem que terminar sem erro.
 
-Pode rodar de novo se precisar: eles não apagam dados. A única exceção é o `007`, que apaga de vez os e-mails dos clientes guardados em pedidos antigos.
+Pode rodar de novo se precisar: eles não apagam dados. As exceções são o `007`, que apaga de vez os e-mails dos clientes guardados em pedidos antigos, e o `014`, que apaga de vez os e-mails dos logins do painel. O `014` só apaga se todos os logins já tiverem usuário, telefone e senha.
 
-> **Atenção:** se rodar o `001` de novo, rode o `005`, o `006` e o `007` depois. Se rodar o `003` de novo, rode o `005` e o `007` depois. Se rodar o `004` de novo, rode o `005`, o `007` e o `009` depois, nessa ordem. Se rodar o `005` de novo, rode o `007` depois. Se rodar de novo o `001`, o `002`, o `004`, o `008` ou o `010`, rode o `011` por último. Sem isso, o sistema deixa de funcionar direito.
+> **Atenção:** se rodar o `001` de novo, rode o `005`, o `006` e o `007` depois. Se rodar o `003` de novo, rode o `005` e o `007` depois. Se rodar o `004` de novo, rode o `005`, o `007` e o `009` depois, nessa ordem. Se rodar o `005` de novo, rode o `007` depois. Se rodar de novo o `001`, o `002`, o `004`, o `008` ou o `010`, rode o `011` depois de todos eles. Sempre que rodar o `011`, rode o `013` em seguida. Sem isso, o sistema deixa de funcionar direito.
 
 Se você já usava o sistema, rode só os arquivos que ainda não rodou, **antes** de abrir a versão nova. Depois do `005`, cadastre os bairros em **Loja**: a entrega fica desligada até existir pelo menos um.
 
-### 3. Desligar o cadastro aberto
+### 3. Ligar o Phone e desligar o cadastro aberto
+
+O login do painel usa nome de usuário, telefone e senha.
 
 1. Abra **Authentication** e depois **Sign In / Providers**.
-2. Desligue **Allow new users to sign up** e salve.
+2. Desligue **Allow new users to sign up** e salve. Assim, só entra quem você cadastrar.
+3. Na mesma página, abra **Phone**, ligue e salve. Se a tela exigir os dados de um serviço de SMS, escreva um texto qualquer: o sistema não envia SMS.
 
-Assim, só entra quem você cadastrar.
-
-### 4. Criar o login da lanchonete
-
-1. Abra **Authentication** e depois **Users**.
-2. Clique em **Add user** e em **Create new user**.
-3. Preencha o e-mail e a senha, deixe **Auto Confirm User** marcado e confirme.
-
-Faça isso para cada lanchonete. Cada login tem uma loja só. O funcionário não é cadastrado aqui: quem cadastra é o dono, no painel, em **Loja**.
-
-### 5. Achar as três chaves
+### 4. Achar as três chaves
 
 | Nome no `.env.local` | Onde fica no Supabase |
 | --- | --- |
@@ -86,31 +81,58 @@ Faça isso para cada lanchonete. Cada login tem uma loja só. O funcionário nã
 > - Ela nunca pode ir para o navegador: não coloque `NEXT_PUBLIC_` na frente do nome.
 > - Se ela vazar, crie outra em **API Keys** e apague a antiga.
 
-### 6. Preencher o `.env.local`
+### 5. Preencher o `.env.local`
 
 1. Nesta pasta, faça uma cópia do arquivo `.env.example` com o nome `.env.local`.
 2. Cole cada valor depois do sinal de `=`, sem espaços, e salve.
 
 O `.env.local` fica só no seu computador: o Git já está avisado para ignorá-lo.
 
-### 7. Ligar
+### 6. Criar o login da lanchonete
 
 Abra o terminal nesta pasta e rode:
 
 ```bash
 npm install
+npm run logins
+```
+
+Escolha a opção **2 - Criar login de dono** e responda às perguntas. A senha não aparece enquanto é digitada.
+
+Faça isso para cada lanchonete. Cada login tem uma loja só, e um telefone serve para um login só. Não use o **Add user** do Supabase: ele pede e-mail e não grava o nome de usuário. O funcionário não é cadastrado aqui: quem cadastra é o dono, no painel, em **Loja**.
+
+O mesmo programa troca a senha de um login, na opção **3**.
+
+### 7. Ligar
+
+No terminal, rode:
+
+```bash
 npm run dev
 ```
 
-Abra <http://localhost:3000>, clique em **Entrar no painel** e use o login do passo 4. No primeiro acesso, o sistema pede os dados da loja.
+Abra <http://localhost:3000>, clique em **Entrar no painel** e use o login do passo 6. No primeiro acesso, o sistema pede os dados da loja.
 
 Para desligar, aperte `Ctrl + C` no terminal.
+
+## Se você já usava com e-mail
+
+Siga nesta ordem. **Não rode o `014` antes de entrar com o login novo:** ele apaga os e-mails de vez.
+
+1. Ligue o **Phone** no Supabase, como no [passo 3](#3-ligar-o-phone-e-desligar-o-cadastro-aberto).
+2. Rode o `sql/013_login_loja.sql` no **SQL Editor**.
+3. No terminal, rode `npm run logins` e escolha a opção **1 - Completar logins antigos**. As senhas não mudam.
+4. Entre no painel com o nome de usuário, o telefone e a senha.
+5. Só então rode o `sql/014_apagar_emails.sql`. Se faltar algo em algum login, ele avisa e não muda nada.
+6. Por último, desligue o **Email** em **Authentication** > **Sign In / Providers**.
+
+Quem já está com o painel aberto continua dentro.
 
 ## Se algo der errado
 
 - **"Falta configurar o Supabase. Veja o README."**: o `.env.local` não existe ou está incompleto. Corrija, desligue e ligue de novo.
-- **"E-mail ou senha incorretos."**: confira o usuário em **Authentication** > **Users**.
-- **"Não consegui entrar. Tente de novo."**: confira a internet e se os valores do `.env.local` estão certos.
+- **"Usuário, telefone ou senha incorretos."**: rode `npm run logins` e confira o usuário e o telefone na lista. Se faltar algo, use a opção 1. Se a pessoa esqueceu a senha, use a opção 3.
+- **"Não consegui entrar. Tente de novo."**: confira a internet, se o **Phone** está ligado no Supabase e se os valores do `.env.local` estão certos.
 - **"Não consegui carregar esta página. Tente de novo."**: confira se o passo 2 terminou sem erro.
 
 ## Comandos para quem programa
@@ -118,6 +140,7 @@ Para desligar, aperte `Ctrl + C` no terminal.
 | Comando | O que faz |
 | --- | --- |
 | `npm run dev` | Liga o sistema no computador |
+| `npm run logins` | Lista os logins do painel, completa os antigos, cria login de dono e troca senha |
 | `npm run lint` | Confere o estilo do código |
 | `npm run typecheck` | Confere os tipos |
 | `npm test` | Roda os testes, sem acessar o Supabase |

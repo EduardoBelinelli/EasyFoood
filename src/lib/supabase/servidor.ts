@@ -1,5 +1,6 @@
 import "server-only";
 import { createServerClient } from "@supabase/ssr";
+import { createClient } from "@supabase/supabase-js";
 import { cookies } from "next/headers";
 import { configSupabase } from "./config";
 
@@ -22,5 +23,14 @@ export async function criarClienteServidor() {
         }
       },
     },
+  });
+}
+
+/** Também sem poder especial, mas a sessão fica só na memória: nenhum cookie é gravado. */
+export function criarClienteSemCookie() {
+  const config = configSupabase();
+  if (!config) throw new Error("Falta configurar o Supabase. Veja o README.");
+  return createClient(config.url, config.chave, {
+    auth: { persistSession: false, autoRefreshToken: false },
   });
 }

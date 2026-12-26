@@ -3,12 +3,8 @@
 import { unstable_rethrow } from "next/navigation";
 import { useState, useTransition, type SubmitEvent } from "react";
 import { Janela } from "@/componentes/janela";
-import {
-  erroDaSenha,
-  validarFuncionario,
-  type DigitadoFuncionario,
-  type ErrosFuncionario,
-} from "@/lib/funcionarios";
+import { erroDaSenha } from "@/lib/funcionarios";
+import { validarLogin, type DigitadoLogin, type ErrosLogin } from "@/lib/login-cliente";
 import { BotoesFormulario, Campo } from "../cardapio/campo";
 import { cadastrarFuncionario, trocarSenha } from "./acoes-funcionario";
 import { ERRO_SALVAR } from "./mensagens";
@@ -20,22 +16,22 @@ type Props = {
 };
 
 export function FormularioFuncionario({ soSenha, aoFechar }: Props) {
-  const [digitado, setDigitado] = useState<DigitadoFuncionario>({
-    nome: "",
-    email: "",
+  const [digitado, setDigitado] = useState<DigitadoLogin>({
+    usuario: "",
+    telefone: "",
     senha: "",
   });
   const [mostrando, setMostrando] = useState(false);
-  const [erros, setErros] = useState<ErrosFuncionario>({});
+  const [erros, setErros] = useState<ErrosLogin>({});
   const [erroGeral, setErroGeral] = useState("");
   const [salvando, iniciar] = useTransition();
 
-  function mudar(parte: Partial<DigitadoFuncionario>) {
+  function mudar(parte: Partial<DigitadoLogin>) {
     setDigitado((antes) => ({ ...antes, ...parte }));
   }
 
   /** Depois de um erro fica tudo na tela, menos a senha. */
-  function recusar(novos: ErrosFuncionario, geral = "") {
+  function recusar(novos: ErrosLogin, geral = "") {
     setErros(novos);
     setErroGeral(geral);
     mudar({ senha: "" });
@@ -51,7 +47,7 @@ export function FormularioFuncionario({ soSenha, aoFechar }: Props) {
       const erro = erroDaSenha(senha);
       if (erro) return recusar({ senha: erro });
     } else {
-      const validacao = validarFuncionario(digitado);
+      const validacao = validarLogin(digitado);
       if (!validacao.ok) return recusar(validacao.erros);
     }
 
@@ -78,27 +74,30 @@ export function FormularioFuncionario({ soSenha, aoFechar }: Props) {
       <form noValidate onSubmit={enviar} className="flex flex-col gap-3">
         {!soSenha && (
           <>
-            <Campo rotulo="Nome" erro={erros.nome}>
+            <Campo rotulo="Nome de usuário" erro={erros.usuario}>
               {(props) => (
                 <input
                   {...props}
                   autoFocus
                   autoComplete="off"
+                  autoCapitalize="none"
+                  spellCheck={false}
                   readOnly={salvando}
-                  value={digitado.nome}
-                  onChange={(e) => mudar({ nome: e.target.value })}
+                  value={digitado.usuario}
+                  onChange={(e) => mudar({ usuario: e.target.value })}
                 />
               )}
             </Campo>
-            <Campo rotulo="E-mail" erro={erros.email}>
+            <Campo rotulo="Telefone com DDD" erro={erros.telefone}>
               {(props) => (
                 <input
                   {...props}
-                  type="email"
+                  type="tel"
                   autoComplete="off"
+                  placeholder="(11) 91234-5678"
                   readOnly={salvando}
-                  value={digitado.email}
-                  onChange={(e) => mudar({ email: e.target.value })}
+                  value={digitado.telefone}
+                  onChange={(e) => mudar({ telefone: e.target.value })}
                 />
               )}
             </Campo>
@@ -130,7 +129,8 @@ export function FormularioFuncionario({ soSenha, aoFechar }: Props) {
           )}
         </Campo>
         <p className="text-sm text-stone-600">
-          Passe o e-mail e a senha ao funcionário. Ele entra na mesma página que você.
+          Passe o nome de usuário, o telefone e a senha ao funcionário. Ele entra na mesma
+          página que você.
         </p>
         {erroGeral && (
           <p role="alert" className="text-red-700">

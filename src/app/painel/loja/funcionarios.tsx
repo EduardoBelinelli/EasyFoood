@@ -3,6 +3,7 @@
 import { useState } from "react";
 import type { BuscaFuncionario } from "@/lib/dados-funcionarios";
 import type { Funcionario } from "@/lib/funcionarios";
+import { mostrarTelefone } from "@/lib/telefone";
 import { useAcao } from "../cardapio/usar-acao";
 import { excluirFuncionario } from "./acoes-funcionario";
 import { FormularioFuncionario } from "./formulario-funcionario";
@@ -54,7 +55,7 @@ export function Funcionarios({ busca }: { busca: BuscaFuncionario }) {
 type PropsLinha = { funcionario: Funcionario; aoTrocarSenha: () => void };
 
 function LinhaFuncionario({ funcionario, aoTrocarSenha }: PropsLinha) {
-  const { nome, email } = funcionario;
+  const { nome, telefone } = funcionario;
   const { erro, salvando, executar } = useAcao();
 
   function excluir() {
@@ -67,7 +68,9 @@ function LinhaFuncionario({ funcionario, aoTrocarSenha }: PropsLinha) {
       <div className="flex flex-wrap items-center gap-x-2">
         <p className="mr-auto min-w-0 wrap-anywhere">
           <span className="font-medium">{nome}</span>{" "}
-          <span className="text-stone-600">{email}</span>
+          <span className="text-stone-600">
+            {telefone && mostrarTelefone(telefone)}
+          </span>
         </p>
         <div className="-ml-4 flex sm:ml-0">
           <button

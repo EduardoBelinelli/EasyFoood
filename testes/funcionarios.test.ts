@@ -12,7 +12,8 @@ import { Funcionarios } from "@/app/painel/loja/funcionarios";
 import PaginaLoja from "@/app/painel/loja/page";
 import PaginaPedidos from "@/app/painel/page";
 import type { BuscaFuncionario } from "@/lib/dados-funcionarios";
-import { erroDaSenha, validarFuncionario } from "@/lib/funcionarios";
+import { erroDaSenha } from "@/lib/funcionarios";
+import { validarLogin } from "@/lib/login-cliente";
 
 const LOJA = "10000000-0000-4000-8000-000000000001";
 const OUTRA_LOJA = "20000000-0000-4000-8000-000000000002";
@@ -98,7 +99,7 @@ function entrarComo(papel: "dono" | "funcionario", temLoja = true) {
     data: {
       user: {
         id: "u1",
-        app_metadata: papel === "funcionario" ? { papel } : { provider: "email" },
+        app_metadata: papel === "funcionario" ? { papel } : { provider: "phone" },
       },
     },
     error: null,
@@ -264,31 +265,32 @@ describe("dono", () => {
 });
 
 describe("validação", () => {
-  const certo = { nome: " Bia ", email: " Bia@Exemplo.com ", senha: "12345678" };
+  const certo = { usuario: " Bia ", telefone: "(11) 91234-5678", senha: "12345678" };
+  const usuario = "Use de 3 a 30 letras ou números.";
+  const telefone = "Escreva o telefone com DDD, como (11) 91234-5678.";
 
-  it("limpa o nome e o e-mail, mas não a senha", () => {
-    expect(validarFuncionario({ ...certo, senha: " 123456 " })).toEqual({
+  it("limpa o usuário e o telefone, mas não a senha", () => {
+    expect(validarLogin({ ...certo, senha: " 123456 " })).toEqual({
       ok: true,
-      dados: { nome: "Bia", email: "bia@exemplo.com", senha: " 123456 " },
+      dados: { usuario: "Bia", telefone: "11912345678", senha: " 123456 " },
     });
   });
 
   it.each([
-    [{ nome: " " }, { nome: "Escreva o nome do funcionário." }],
-    [{ nome: "a".repeat(61) }, { nome: "Use no máximo 60 letras." }],
-    [{ email: "bia" }, { email: "Escreva um e-mail válido." }],
-    [{ email: "bia@casa" }, { email: "Escreva um e-mail válido." }],
-    [{ email: "bia@casa..com" }, { email: "Escreva um e-mail válido." }],
+    [{ usuario: " " }, { usuario }],
+    [{ usuario: "a".repeat(31) }, { usuario }],
+    [{ telefone: "bia" }, { telefone }],
+    [{ telefone: "91234-5678" }, { telefone }],
     [{ senha: "1234567" }, { senha: "A senha precisa ter pelo menos 8 caracteres." }],
     [{ senha: "a".repeat(73) }, { senha: "Use uma senha menor." }],
     [{ senha: "ã".repeat(37) }, { senha: "Use uma senha menor." }],
   ])("%j", (mudanca, erros) => {
-    expect(validarFuncionario({ ...certo, ...mudanca })).toEqual({ ok: false, erros });
+    expect(validarLogin({ ...certo, ...mudanca })).toEqual({ ok: false, erros });
   });
 
   it("não quebra com tipo errado", () => {
-    expect(validarFuncionario(null).ok).toBe(false);
-    expect(validarFuncionario({ nome: 1, email: {}, senha: [] } as never).ok).toBe(false);
+    expect(validarLogin(null).ok).toBe(false);
+    expect(validarLogin({ usuario: 1, telefone: {}, senha: [] } as never).ok).toBe(false);
     expect(erroDaSenha({ length: 9 })).toBeTruthy();
   });
 });
@@ -296,8 +298,8 @@ describe("validação", () => {
 describe("cadastro pelo dono", () => {
   // O que o navegador mandar a mais é ignorado.
   const digitado = {
-    nome: "Bia",
-    email: "bia@exemplo.com",
+    usuario: "Bia",
+    telefone: "(11) 91234-5678",
     senha: SENHA,
     loja_id: OUTRA_LOJA,
     usuario_id: ATUAL,
@@ -310,6 +312,7 @@ describe("cadastro pelo dono", () => {
     geral: "Sua lanchonete já tem um funcionário.",
   };
   const FALHA = { ok: false, erros: {}, geral: "Não consegui salvar. Tente de novo." };
+  const EM_USO = { ok: false, erros: { telefone: "Este telefone já está em uso." } };
 
   beforeEach(() => {
     entrarComo("dono");
@@ -326,17 +329,17 @@ describe("cadastro pelo dono", () => {
     expect(admin.createUser.mock.calls).toEqual([
       [
         {
-          email: "bia@exemplo.com",
+          phone: "5511912345678",
           password: SENHA,
-          email_confirm: true,
-          app_metadata: { papel: "funcionario" },
+          phone_confirm: true,
+          app_metadata: { papel: "funcionario", usuario: "Bia" },
         },
       ],
     ]);
     expect(gravacoes()).toEqual([
       [
         "secreto:funcionarios.insert",
-        { loja_id: LOJA, usuario_id: NOVO, nome: "Bia", email: "bia@exemplo.com" },
+        { loja_id: LOJA, usuario_id: NOVO, nome: "Bia", telefone: "11912345678" },
       ],
     ]);
     expect(admin.deleteUser).not.toHaveBeenCalled();
@@ -349,15 +352,12 @@ describe("cadastro pelo dono", () => {
     expect(gravacoes()).toEqual([]);
   });
 
-  it("e-mail em uso é recusado sem mexer no login que já existia", async () => {
+  it("telefone em uso é recusado sem mexer no login que já existia", async () => {
     admin.createUser.mockResolvedValue({
       data: { user: null },
-      error: { code: "email_exists", message: "x" },
+      error: { code: "phone_exists", message: "x" },
     });
-    expect(await cadastrar()).toEqual({
-      ok: false,
-      erros: { email: "Este e-mail já está em uso." },
-    });
+    expect(await cadastrar()).toEqual(EM_USO);
     expect(gravacoes()).toEqual([]);
     expect(admin.updateUserById).not.toHaveBeenCalled();
     expect(admin.deleteUser).not.toHaveBeenCalled();
@@ -381,6 +381,17 @@ describe("cadastro pelo dono", () => {
   ])("se a linha falhar (%s), apaga só o login novo", async (_nome, code, resposta) => {
     respostas["secreto:funcionarios.insert"] = { error: { code, message: "x" } };
     expect(await cadastrar()).toEqual(resposta);
+    expect(admin.deleteUser.mock.calls).toEqual([[NOVO]]);
+  });
+
+  it("se o telefone já for de outra linha, avisa e apaga só o login novo", async () => {
+    respostas["secreto:funcionarios.insert"] = {
+      error: {
+        code: "23505",
+        message: 'duplicate key value violates "funcionarios_telefone_key"',
+      },
+    };
+    expect(await cadastrar()).toEqual(EM_USO);
     expect(admin.deleteUser.mock.calls).toEqual([[NOVO]]);
   });
 
@@ -434,14 +445,20 @@ describe("seção Funcionários", () => {
   });
 
   it("com um, mostra quem é e esconde o cadastro", () => {
-    const funcionario = { nome: "Bia", email: "bia@exemplo.com" };
+    const funcionario = { nome: "Bia", telefone: "11912345678" };
     const html = secao({ ok: true, funcionario });
     expect(html).toContain("Bia</span>");
-    expect(html).toContain("bia@exemplo.com</span>");
+    expect(html).toContain("(11) 91234-5678</span>");
     expect(html).toContain("Trocar senha</button>");
     expect(html).toContain("Excluir</button>");
     expect(html).toContain("Limite de 1 funcionário atingido.");
     expect(html).not.toContain("Adicionar funcionário");
+  });
+
+  it("quem ainda não tem telefone aparece só com o nome", () => {
+    const html = secao({ ok: true, funcionario: { nome: "Bia", telefone: null } });
+    expect(html).toContain("Bia</span>");
+    expect(html).not.toContain("null");
   });
 
   it("a janela de cadastro pede tudo; a de trocar senha, só a senha", () => {
@@ -451,10 +468,10 @@ describe("seção Funcionários", () => {
       );
       expect(html).toContain('type="password"');
       expect(html).toContain("Mostrar</button>");
-      expect(html).toContain("Passe o e-mail e a senha ao funcionário.");
+      expect(html).toContain("Passe o nome de usuário, o telefone e a senha");
       return [...html.matchAll(/<label[^>]*>([^<]*)/g)].map(([, rotulo]) => rotulo);
     };
-    expect(rotulos(false)).toEqual(["Nome", "E-mail", "Senha"]);
+    expect(rotulos(false)).toEqual(["Nome de usuário", "Telefone com DDD", "Senha"]);
     expect(rotulos(true)).toEqual(["Senha"]);
   });
 });

@@ -11,7 +11,7 @@ export async function buscarFuncionario(lojaId: string): Promise<BuscaFuncionari
   const supabase = await criarClienteServidor();
   const { data, error } = await supabase
     .from("funcionarios")
-    .select("nome, email")
+    .select("nome, telefone")
     .eq("loja_id", lojaId)
     .maybeSingle<Funcionario>();
   if (error) {
