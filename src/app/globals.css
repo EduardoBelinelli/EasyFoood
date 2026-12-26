@@ -3,6 +3,9 @@
 @theme {
   /* Cor de destaque do sistema: para trocar, mude só esta linha. */
   --color-destaque: #c2410c;
+  /* Do pé da tela até acima do menu flutuante (barra-menu.tsx), com uma folga:
+     "pb-barra" no fim de cada página e "bottom-barra" no que fica preso acima dele. */
+  --spacing-barra: calc(max(0.75rem, env(safe-area-inset-bottom)) + 4.5rem);
 }
 
 /* "inline": calculadas onde são usadas. Assim, o cardápio de cada loja troca só a

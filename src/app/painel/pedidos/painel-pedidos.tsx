@@ -220,7 +220,7 @@ export function PainelPedidos({ lojaId, inicial }: Props) {
       {erro && !aberto && (
         <div
           role="alert"
-          className="fixed inset-x-4 bottom-20 z-20 mx-auto flex max-w-lg items-center justify-between gap-2 rounded-lg border border-red-700 bg-white p-3 text-red-700 md:bottom-4"
+          className="fixed inset-x-4 bottom-barra z-20 mx-auto flex max-w-lg items-center justify-between gap-2 rounded-lg border border-red-700 bg-white p-3 text-red-700"
         >
           <p>
             Pedido nº {erro.numero}: {erro.texto}

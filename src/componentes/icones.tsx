@@ -1,0 +1,41 @@
+import type { ReactNode } from "react";
+
+/** Linha fina e pontas arredondadas, na cor do texto. */
+function Icone({ children }: { children: ReactNode }) {
+  return (
+    <svg
+      aria-hidden
+      viewBox="0 0 24 24"
+      width={22}
+      height={22}
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.75}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      {children}
+    </svg>
+  );
+}
+
+export const ICONE_COMANDA = (
+  <Icone>
+    <path d="M5.5 3v18l2.2-1.6L9.8 21l2.2-1.6 2.2 1.6 2.1-1.6 2.2 1.6V3l-2.2 1.6L14.2 3 12 4.6 9.8 3 7.7 4.6z" />
+    <path d="M9 9.5h6M9 13.5h6" />
+  </Icone>
+);
+
+export const ICONE_TALHERES = (
+  <Icone>
+    <path d="M4 3v5a3 3 0 0 0 6 0V3M7 3v18" />
+    <path d="M18 21V3c-2.4 1.2-3.8 4.2-3.8 8v3H18" />
+  </Icone>
+);
+
+export const ICONE_FACHADA = (
+  <Icone>
+    <path d="M5 3.5h14L21 9a3 3 0 0 1-6 0 3 3 0 0 1-6 0 3 3 0 0 1-6 0z" />
+    <path d="M5 12v8.5h14V12M10 20.5V16h4v4.5" />
+  </Icone>
+);

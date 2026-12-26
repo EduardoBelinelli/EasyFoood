@@ -60,7 +60,7 @@ export function Acompanhamento({ codigo, inicial, pagamento }: Props) {
   const whatsapp = normalizarTelefone(pedido.loja.telefone);
 
   return (
-    <main className="mx-auto flex w-full max-w-lg flex-col gap-4 p-4 pb-28">
+    <main className="mx-auto flex w-full max-w-lg flex-col gap-4 p-4 pb-barra">
       <header>
         <p className="text-stone-600 wrap-anywhere">{pedido.loja.nome}</p>
         <h1 className="text-2xl font-bold">Pedido nº {pedido.numero}</h1>
@@ -174,23 +174,14 @@ export function Acompanhamento({ codigo, inicial, pagamento }: Props) {
         </ul>
       </section>
 
-      <nav className="fixed inset-x-0 bottom-0 border-t border-stone-200 bg-white p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
-        <div className="mx-auto flex max-w-lg justify-between gap-2">
-          <Link href={`/loja/${pedido.loja.slug}/pedidos`} className="botao-leve">
-            Meus pedidos
-          </Link>
-          <Link
-            href={`/loja/${pedido.loja.slug}`}
-            className={
-              pedido.pagamento === "pago"
-                ? "botao"
-                : "botao-leve border border-stone-300"
-            }
-          >
-            Voltar para a loja
-          </Link>
-        </div>
-      </nav>
+      <Link
+        href={`/loja/${pedido.loja.slug}`}
+        className={`${
+          pedido.pagamento === "pago" ? "botao" : "botao-leve border border-stone-300"
+        } self-center`}
+      >
+        Voltar para a loja
+      </Link>
     </main>
   );
 }

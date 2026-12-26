@@ -39,7 +39,7 @@ export function MeusPedidos({ slug, loja, conta }: Props) {
       style={{ "--color-destaque": CORES[loja.cor] } as CSSProperties}
       className="min-h-dvh bg-stone-100"
     >
-      <main className="mx-auto flex w-full max-w-2xl flex-col gap-4 p-4">
+      <main className="mx-auto flex w-full max-w-2xl flex-col gap-4 p-4 pb-barra">
         <header>
           <p className="text-stone-600 wrap-anywhere">{loja.nome}</p>
           <h1 className="text-2xl font-bold">Meus pedidos</h1>

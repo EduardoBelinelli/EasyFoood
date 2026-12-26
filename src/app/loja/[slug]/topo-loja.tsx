@@ -1,7 +1,6 @@
 "use client";
 
 import Image from "next/image";
-import Link from "next/link";
 import { useState } from "react";
 import { Janela } from "@/componentes/janela";
 import { resumoEntrega, textoTaxa } from "@/lib/bairros";
@@ -19,7 +18,7 @@ type Props = {
   aoEntrar: (telefone: string) => void;
 };
 
-/** Banner, logo e dados da loja, com a entrada para a conta e os pedidos. */
+/** Banner, logo e dados da loja, com a entrada para a conta. */
 export function TopoLoja({ cardapio, temConta, aoEntrar }: Props) {
   const { nome, banner, logo, aberta, endereco, telefone, bairros } = cardapio;
   const [mostrarInfo, setMostrarInfo] = useState(false);
@@ -72,12 +71,6 @@ export function TopoLoja({ cardapio, temConta, aoEntrar }: Props) {
             )}
           </div>
           <div className="flex pt-1">
-            <Link
-              href={`/loja/${cardapio.slug}/pedidos`}
-              className="botao-leve text-destaque"
-            >
-              Meus pedidos
-            </Link>
             {!temConta && (
               <button
                 type="button"

@@ -14,25 +14,23 @@ export default async function LayoutPainel({ children }: LayoutProps<"/painel">)
   const loja = await buscarLoja();
 
   return (
-    <div className="min-h-dvh md:flex">
+    <div className="min-h-dvh pb-barra">
       {loja && <MenuPainel />}
-      <div className="min-w-0 flex-1 pb-24 md:pb-0">
-        <header className="flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-stone-200 bg-white px-4 py-2">
-          <p className="min-w-0 flex-1 truncate text-lg font-bold">
-            {loja?.nome ?? NOME_SISTEMA}
-          </p>
-          <form action={sair} className="md:order-last">
-            <button type="submit" className="botao-leve">
-              Sair
-            </button>
-          </form>
-          {loja && <InterruptorLoja aberta={loja.aberta} />}
-        </header>
-        {/* A tela Pedidos se marca com data-tela-larga para caber quatro colunas. */}
-        <main className="mx-auto w-full max-w-3xl p-4 has-data-tela-larga:max-w-7xl md:p-8">
-          {children}
-        </main>
-      </div>
+      <header className="flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-stone-200 bg-white px-4 py-2">
+        <p className="min-w-0 flex-1 truncate text-lg font-bold">
+          {loja?.nome ?? NOME_SISTEMA}
+        </p>
+        <form action={sair} className="md:order-last">
+          <button type="submit" className="botao-leve">
+            Sair
+          </button>
+        </form>
+        {loja && <InterruptorLoja aberta={loja.aberta} />}
+      </header>
+      {/* A tela Pedidos se marca com data-tela-larga para caber quatro colunas. */}
+      <main className="mx-auto w-full max-w-3xl p-4 has-data-tela-larga:max-w-7xl md:p-8">
+        {children}
+      </main>
     </div>
   );
 }

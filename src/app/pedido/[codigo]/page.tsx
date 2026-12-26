@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { AvisoSupabase } from "@/componentes/aviso-supabase";
+import { MenuCliente } from "@/componentes/menu-cliente";
 import { buscarPedido } from "@/lib/dados-cliente";
 import { Pagamento } from "@/lib/pagamento/pagamento";
 import { temChaveSecreta } from "@/lib/supabase/secreta";
@@ -21,10 +22,13 @@ export default async function PaginaPedido({
   if (!pedido) notFound();
 
   return (
-    <Acompanhamento
-      codigo={codigo}
-      inicial={pedido}
-      pagamento={<Pagamento codigo={codigo} />}
-    />
+    <>
+      <MenuCliente slug={pedido.loja.slug} />
+      <Acompanhamento
+        codigo={codigo}
+        inicial={pedido}
+        pagamento={<Pagamento codigo={codigo} />}
+      />
+    </>
   );
 }

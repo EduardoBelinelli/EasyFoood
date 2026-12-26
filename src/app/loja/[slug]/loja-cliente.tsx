@@ -95,7 +95,9 @@ export function LojaCliente({ cardapio, telefoneDaConta }: Props) {
     <div
       // A cor da loja vale para tudo aqui dentro, inclusive as janelas.
       style={{ "--color-destaque": CORES[cardapio.cor] } as CSSProperties}
-      className={`min-h-dvh bg-stone-100 lg:pb-8 ${temBarra ? "pb-28" : "pb-8"}`}
+      className={`min-h-dvh bg-stone-100 lg:pb-barra ${
+        temBarra ? "pb-[calc(var(--spacing-barra)+3.5rem)]" : "pb-barra"
+      }`}
     >
       <TopoLoja
         cardapio={cardapio}
@@ -207,17 +209,15 @@ export function LojaCliente({ cardapio, telefoneDaConta }: Props) {
       </div>
 
       {temBarra && (
-        <div className="fixed inset-x-0 bottom-0 z-10 border-t border-stone-200 bg-white p-3 lg:hidden pb-[max(0.75rem,env(safe-area-inset-bottom))]">
-          <button
-            type="button"
-            className="botao mx-auto flex w-full max-w-2xl"
-            onClick={() => setJanela("carrinho")}
-          >
-            Ver carrinho • {carrinho.quantidade}{" "}
-            {carrinho.quantidade === 1 ? "item" : "itens"} •{" "}
-            {centavosParaTexto(carrinho.subtotal)}
-          </button>
-        </div>
+        <button
+          type="button"
+          className="botao fixed inset-x-4 bottom-barra z-10 mx-auto flex max-w-2xl shadow-lg lg:hidden"
+          onClick={() => setJanela("carrinho")}
+        >
+          Ver carrinho • {carrinho.quantidade}{" "}
+          {carrinho.quantidade === 1 ? "item" : "itens"} •{" "}
+          {centavosParaTexto(carrinho.subtotal)}
+        </button>
       )}
 
       {janela === "carrinho" && !telaLarga && (

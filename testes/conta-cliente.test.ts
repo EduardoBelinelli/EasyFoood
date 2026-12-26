@@ -742,10 +742,9 @@ describe("na tela", () => {
   const loja = (telefoneDaConta?: string) =>
     renderToStaticMarkup(createElement(LojaCliente, { cardapio, telefoneDaConta }));
 
-  it("topo: Meus pedidos sempre; Entrar só sem conta", () => {
-    expect(loja()).toMatch(/href="\/loja\/x-tudo\/pedidos"[^>]*>Meus pedidos</);
+  it("topo: Entrar só sem conta; Meus pedidos fica no menu", () => {
+    expect(loja()).not.toContain("Meus pedidos");
     expect(loja()).toContain(">Entrar<");
-    expect(loja(FONE)).toContain(">Meus pedidos<");
     expect(loja(FONE)).not.toContain(">Entrar<");
   });
 
@@ -788,6 +787,6 @@ describe("na tela", () => {
     const [, tag] = html.match(/<a ([^>]*)>Voltar para a loja</) ?? [];
     expect(tag).toContain('href="/loja/x-tudo"');
     expect(tag).toMatch(new RegExp(`class="${classe}[ "]`));
-    expect(html).toMatch(/href="\/loja\/x-tudo\/pedidos"[^>]*>Meus pedidos</);
+    expect(html).not.toContain("<nav");
   });
 });
