@@ -26,6 +26,13 @@ export const ICONE_COMANDA = (
   </Icone>
 );
 
+export const ICONE_GRAFICO = (
+  <Icone>
+    <path d="M4 3.5v17h17" />
+    <path d="m8 15 3.5-4.5 3.5 3 5-7" />
+  </Icone>
+);
+
 export const ICONE_TALHERES = (
   <Icone>
     <path d="M4 3v5a3 3 0 0 0 6 0V3M7 3v18" />

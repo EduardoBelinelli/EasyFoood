@@ -52,14 +52,18 @@ const desenhar = (elemento: ReactElement) => itens(renderToStaticMarkup(elemento
 describe("menu do painel", () => {
   it.each([
     ["/painel", "Pedidos"],
+    ["/painel/dashboard", "Dashboard"],
     ["/painel/cardapio", "Cardápio"],
     ["/painel/loja", "Loja"],
   ])("em %s, só %s está marcado, e todos têm nome", (caminho, atual) => {
     tela.caminho = caminho;
     expect(desenhar(createElement(MenuPainel))).toEqual(
-      ["Pedidos /painel", "Cardápio /painel/cardapio", "Loja /painel/loja"].map(
-        (item) => (item.startsWith(`${atual} `) ? `*${item}` : item),
-      ),
+      [
+        "Pedidos /painel",
+        "Dashboard /painel/dashboard",
+        "Cardápio /painel/cardapio",
+        "Loja /painel/loja",
+      ].map((item) => (item.startsWith(`${atual} `) ? `*${item}` : item)),
     );
   });
 
@@ -67,6 +71,7 @@ describe("menu do painel", () => {
     tela.caminho = "/painel";
     const html = renderToStaticMarkup(createElement(MenuPainel));
     expect([...html.matchAll(/title="([^"]*)"/g)].map(([, dica]) => dica)).toEqual([
+      "Dashboard",
       "Cardápio",
       "Loja",
     ]);

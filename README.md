@@ -4,7 +4,7 @@ Sistema para lanchonetes de bairro: o restaurante monta o cardápio e recebe ped
 
 Já está pronto:
 
-- **Painel do restaurante:** login, dados da loja, banner, logo e cor do cardápio, bairros de entrega com a taxa de cada um, pedido mínimo, entregadores, cadastro do cardápio, com fotos, adicionais e opções (como bacon, ponto da carne e tamanho, cada um com foto e descrição, se quiser), e pedidos pagos chegando ao vivo, com aviso sonoro. A entrega tem a etapa **Saiu para entrega**, e o pedido pronto pode ser mandado a um entregador pelo WhatsApp.
+- **Painel do restaurante:** login, dados da loja, banner, logo e cor do cardápio, bairros de entrega com a taxa de cada um, pedido mínimo, entregadores, cadastro do cardápio, com fotos, adicionais e opções (como bacon, ponto da carne e tamanho, cada um com foto e descrição, se quiser), e pedidos pagos chegando ao vivo, com aviso sonoro. A entrega tem a etapa **Saiu para entrega**, e o pedido pronto pode ser mandado a um entregador pelo WhatsApp. O **Dashboard** mostra os pedidos e o dinheiro de hoje, dos últimos 7 dias ou do mês, com as taxas de entrega separadas.
 - **Tela do cliente:** cardápio em `/loja/{endereço da loja}`, com o visual de cada loja, busca de produtos, escolha de adicionais e opções, carrinho, entrega por bairro ou retirada, pedido e acompanhamento. O cliente compra sem conta ou entra só com o telefone, vê os pedidos em **Meus pedidos** e, com conta, pode pedir de novo. Sem conta, os pedidos ficam guardados no navegador por 12 horas. Na tela do pedido, dá para mandar o comprovante para o WhatsApp da loja.
 
 O sistema só abre o WhatsApp com a mensagem pronta: quem toca em enviar é a pessoa. Mandar o comprovante **não** marca o pedido como pago.
@@ -26,7 +26,7 @@ Você precisa do [Node.js](https://nodejs.org) versão 22 ou mais nova e de uma 
 
 ### 2. Criar as tabelas
 
-Rode os nove arquivos da pasta `sql`, um de cada vez e nesta ordem:
+Rode os dez arquivos da pasta `sql`, um de cada vez e nesta ordem:
 
 1. `sql/001_base.sql`: tabelas e segurança.
 2. `sql/002_fotos.sql`: lugar das imagens: fotos dos produtos e dos adicionais, banner e logo.
@@ -37,6 +37,7 @@ Rode os nove arquivos da pasta `sql`, um de cada vez e nesta ordem:
 7. `sql/007_clientes.sql`: conta do cliente por telefone e fim do e-mail do cliente.
 8. `sql/008_entregadores.sql`: etapa "Saiu para entrega" e entregadores.
 9. `sql/009_foto_opcoes.sql`: foto e descrição dos adicionais e opções.
+10. `sql/010_dashboard.sql`: números do Dashboard.
 
 Para cada um:
 
