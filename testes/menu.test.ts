@@ -79,12 +79,19 @@ describe("menu do painel", () => {
 });
 
 describe("menu do cliente", () => {
-  const NO_CARDAPIO = ["*Cardápio /loja/x-tudo", "Meus pedidos /loja/x-tudo/pedidos"];
-  const NOS_PEDIDOS = ["Cardápio /loja/x-tudo", "*Meus pedidos /loja/x-tudo/pedidos"];
+  const com = (atual: string) =>
+    [
+      "Cardápio /loja/x-tudo",
+      "Meus pedidos /loja/x-tudo/pedidos",
+      "Perfil /loja/x-tudo/perfil",
+    ].map((item) => (item.startsWith(`${atual} /`) ? `*${item}` : item));
+  const NO_CARDAPIO = com("Cardápio");
+  const NOS_PEDIDOS = com("Meus pedidos");
 
   it.each([
     ["/loja/x-tudo", NO_CARDAPIO],
     ["/loja/x-tudo/pedidos", NOS_PEDIDOS],
+    ["/loja/x-tudo/perfil", com("Perfil")],
     ["/pedido/50000000-0000-4000-8000-000000000007", NOS_PEDIDOS],
   ])("item atual em %s", (caminho, esperado) => {
     tela.caminho = caminho;

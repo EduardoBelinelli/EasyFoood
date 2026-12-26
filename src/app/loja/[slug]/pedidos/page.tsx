@@ -32,7 +32,6 @@ export default async function PaginaMeusPedidos({
         loja={{ nome: loja.nome, cor: loja.cor }}
         conta={
           conta && {
-            telefone: conta.telefone,
             pedidos: await buscarPedidosDaLista(loja.id, { clienteId: conta.id }),
           }
         }

@@ -1,4 +1,5 @@
 import "server-only";
+import { randomUUID } from "node:crypto";
 import { cookies } from "next/headers";
 import { cache } from "react";
 import { idValido } from "./cardapio";
@@ -6,20 +7,25 @@ import { corValida, COR_PADRAO, type Cor } from "./aparencia";
 import type { Etapa } from "./etapas";
 import type { Escolha } from "./opcoes";
 import type { TipoPedido } from "./pedido";
+import { mesmoUsuario, type DigitadoLogin } from "./login-cliente";
 import { MAXIMO_PEDIDOS } from "./pedidos-navegador";
+import { protegerSenha, senhaConfere } from "./senha-cliente";
 import { slugValido } from "./slug";
 import { criarClienteSecreto } from "./supabase/secreta";
 import { normalizarTelefone } from "./telefone";
 
-// A conta abre só com o telefone, sem confirmar quem é o dono do número. Por isso
-// nada aqui devolve nome, endereço, bairro, referência ou observação de um pedido.
+// A conta abre com usuário, telefone e senha, mas ninguém confirma por SMS quem é o
+// dono do número. Por isso nada aqui devolve nome, endereço, bairro, referência ou
+// observação de um pedido.
 
 const SESSAO_EM_SEGUNDOS = 180 * 24 * 60 * 60;
 
 const nomeDoCookie = (slug: string) => `cliente-${slug}`;
 
 export type LojaDaConta = { id: string; nome: string; cor: Cor };
-export type Conta = { id: string; lojaId: string; telefone: string };
+export type Conta = { id: string; lojaId: string; usuario: string; telefone: string };
+/** A sessão é o que o cookie guarda. Ela e o id nunca vão para a tela. */
+export type ContaAberta = { conta: Conta; sessao: string };
 
 export const buscarLoja = cache(
   async (slug: string): Promise<LojaDaConta | null> => {
@@ -40,15 +46,8 @@ export const buscarLoja = cache(
   },
 );
 
-/** O id que está no cookie, ainda sem conferir se é de uma conta desta loja. */
-export async function idDaSessao(slug: string): Promise<string | null> {
-  if (!slugValido(slug)) return null;
-  const id = (await cookies()).get(nomeDoCookie(slug))?.value;
-  return idValido(id) ? id : null;
-}
-
-export async function abrirSessao(slug: string, id: string) {
-  (await cookies()).set(nomeDoCookie(slug), id, {
+export async function abrirSessao(slug: string, sessao: string) {
+  (await cookies()).set(nomeDoCookie(slug), sessao, {
     httpOnly: true,
     sameSite: "lax",
     secure: process.env.NODE_ENV === "production",
@@ -61,36 +60,91 @@ export async function fecharSessao(slug: string) {
   if (slugValido(slug)) (await cookies()).delete(nomeDoCookie(slug));
 }
 
-/** Null sem conta. Cookie inválido, de outra loja ou de conta excluída também. */
+/** Null sem conta. Cookie inválido, de outra loja ou de conta sem senha também. */
 export async function buscarConta(slug: string): Promise<Conta | null> {
-  const id = await idDaSessao(slug);
-  const loja = id && (await buscarLoja(slug));
-  if (!id || !loja) return null;
+  if (!slugValido(slug)) return null;
+  const sessao = (await cookies()).get(nomeDoCookie(slug))?.value;
+  const loja = idValido(sessao) && (await buscarLoja(slug));
+  if (!loja) return null;
   const { data, error } = await criarClienteSecreto()
     .from("clientes")
-    .select("id, telefone")
-    .eq("id", id)
+    .select("id, usuario, telefone")
+    .eq("sessao", sessao)
     .eq("loja_id", loja.id)
+    .not("senha_hash", "is", null)
     .maybeSingle();
   if (error) throw new Error(`Falha ao ler a conta: ${error.message}`);
-  return data && { id: data.id, lojaId: loja.id, telefone: data.telefone };
+  return (
+    data && {
+      id: data.id,
+      lojaId: loja.id,
+      usuario: data.usuario,
+      telefone: data.telefone,
+    }
+  );
 }
 
 /**
- * Cria a conta ou abre a que já existe, num comando só: dois toques ao mesmo tempo
- * recebem a mesma conta.
+ * Null se o telefone já tem conta com senha. São dois comandos que o banco não deixa
+ * passar duas vezes: criar a conta que não existe, ou completar a antiga enquanto a
+ * senha está vazia. Uma senha já definida nunca é trocada aqui.
  */
-export async function criarOuAbrirConta(
+export async function criarConta(
   lojaId: string,
-  telefone: string,
-): Promise<string> {
-  const { data, error } = await criarClienteSecreto()
-    .from("clientes")
-    .upsert({ loja_id: lojaId, telefone }, { onConflict: "loja_id,telefone" })
+  { usuario, telefone, senha }: DigitadoLogin,
+): Promise<ContaAberta | null> {
+  const sessao = randomUUID();
+  const login = { usuario, senha_hash: await protegerSenha(senha), sessao };
+  const clientes = () => criarClienteSecreto().from("clientes");
+
+  const nova = await clientes()
+    .upsert(
+      { loja_id: lojaId, telefone, ...login },
+      { onConflict: "loja_id,telefone", ignoreDuplicates: true },
+    )
     .select("id")
-    .single();
-  if (error) throw new Error(`Falha ao abrir a conta: ${error.message}`);
-  return data.id;
+    .maybeSingle();
+  if (nova.error) throw new Error(`Falha ao criar a conta: ${nova.error.message}`);
+  const { data, error } = nova.data
+    ? nova
+    : await clientes()
+        .update(login)
+        .eq("loja_id", lojaId)
+        .eq("telefone", telefone)
+        .is("senha_hash", null)
+        .select("id")
+        .maybeSingle();
+  if (error) throw new Error(`Falha ao completar a conta: ${error.message}`);
+  return data && { conta: { id: data.id, lojaId, usuario, telefone }, sessao };
+}
+
+/** Null se algum dos três não bate, sem dizer qual. */
+export async function entrarNaConta(
+  lojaId: string,
+  { usuario, telefone, senha }: DigitadoLogin,
+): Promise<ContaAberta | "bloqueada" | null> {
+  const supabase = criarClienteSecreto();
+  // Já conta como tentativa: ver sql/012_login_cliente.sql.
+  const { data, error } = await supabase.rpc("tentar_entrar", {
+    p_loja_id: lojaId,
+    p_telefone: telefone,
+  });
+  if (error) throw new Error(`Falha ao contar a tentativa: ${error.message}`);
+  if (data?.bloqueada) return "bloqueada";
+  const confere = await senhaConfere(senha, data?.senha_hash ?? null);
+  if (!confere || !mesmoUsuario(usuario, data.usuario)) return null;
+
+  const zerada = await supabase
+    .from("clientes")
+    .update({ tentativas: 0, bloqueado_ate: null })
+    .eq("id", data.id);
+  if (zerada.error) {
+    throw new Error(`Falha ao zerar as tentativas: ${zerada.error.message}`);
+  }
+  return {
+    conta: { id: data.id, lojaId, usuario: data.usuario, telefone },
+    sessao: data.sessao,
+  };
 }
 
 /**

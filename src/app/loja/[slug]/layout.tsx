@@ -2,7 +2,7 @@ import { MenuCliente } from "@/componentes/menu-cliente";
 import { buscarLoja } from "@/lib/conta-cliente";
 import { temChaveSecreta } from "@/lib/supabase/secreta";
 
-/** O menu fica aqui para não ser refeito entre o cardápio e Meus pedidos. */
+/** O menu fica aqui para não ser refeito entre o cardápio, Meus pedidos e Perfil. */
 export default async function LayoutLojaCliente({
   children,
   params,

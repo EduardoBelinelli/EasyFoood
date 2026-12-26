@@ -40,6 +40,13 @@ export const ICONE_TALHERES = (
   </Icone>
 );
 
+export const ICONE_PESSOA = (
+  <Icone>
+    <circle cx="12" cy="7.5" r="4" />
+    <path d="M4.5 20.5a7.5 7.5 0 0 1 15 0" />
+  </Icone>
+);
+
 export const ICONE_FACHADA = (
   <Icone>
     <path d="M5 3.5h14L21 9a3 3 0 0 1-6 0 3 3 0 0 1-6 0 3 3 0 0 1-6 0z" />

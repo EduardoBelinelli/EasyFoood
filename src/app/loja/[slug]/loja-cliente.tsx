@@ -111,13 +111,7 @@ export function LojaCliente({ cardapio, telefoneDaConta }: Props) {
         temBarra ? "pb-[calc(var(--spacing-barra)+3.5rem)]" : "pb-barra"
       }`}
     >
-      <TopoLoja
-        cardapio={cardapio}
-        temConta={Boolean(telefoneDaConta)}
-        aoEntrar={(telefone) =>
-          setDigitado((antes) => ({ ...antes, telefone: mostrarTelefone(telefone) }))
-        }
-      />
+      <TopoLoja cardapio={cardapio} />
       <div className="mx-auto max-w-7xl px-4">
         {!aberta && (
           <p role="status" className="cartao mb-4 font-medium">

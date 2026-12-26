@@ -183,7 +183,7 @@ export type PedidoCliente = {
 
 /**
  * Null se o código não existe. Não devolve nenhum dado pessoal do cliente, nem as
- * observações: quem entra com o telefone de outra pessoa também chega aqui.
+ * observações: a tela abre para qualquer pessoa que tenha o link.
  */
 export async function buscarPedido(codigo: string): Promise<PedidoCliente | null> {
   if (!idValido(codigo)) return null;

@@ -7,43 +7,83 @@ import {
   buscarConta,
   buscarLoja,
   conferirCodigos,
-  criarOuAbrirConta,
+  criarConta,
+  entrarNaConta,
   fecharSessao,
   passarParaConta,
+  type ContaAberta,
 } from "@/lib/conta-cliente";
 import { idValido } from "@/lib/cardapio";
 import { buscarCardapio } from "@/lib/dados-cliente";
+import { validarLogin, type DigitadoLogin, type ErrosLogin } from "@/lib/login-cliente";
 import { repetirPedido, type ItemDoPedido } from "@/lib/pedir-de-novo";
 import { criarClienteSecreto } from "@/lib/supabase/secreta";
-import { ERRO_TELEFONE, normalizarTelefone } from "@/lib/telefone";
-import { ERRO_ENTRAR, ERRO_REPETIR } from "./mensagens-conta";
+import {
+  ERRO_BLOQUEIO,
+  ERRO_ENTRAR,
+  ERRO_LOGIN,
+  ERRO_REPETIR,
+  ERRO_TEM_CONTA,
+} from "./mensagens-conta";
 
-/** A resposta é a mesma para conta nova e para conta que já existia. */
+type RespostaLogin =
+  | { ok: true; passados: string[] }
+  | { ok: false; erros?: ErrosLogin; geral?: string };
+
+/** Nunca cria conta, e o erro não diz qual dos três dados está errado. */
 export async function entrar(
   slug: string,
-  digitado: string,
+  digitado: DigitadoLogin,
   codigosGuardados: string[],
-): Promise<{ ok: true; passados: string[] } | { ok: false; erro: string }> {
-  const telefone = normalizarTelefone(digitado);
-  if (!telefone) return { ok: false, erro: ERRO_TELEFONE };
+): Promise<RespostaLogin> {
+  return abrirConta(slug, digitado, codigosGuardados, async (lojaId, dados) => {
+    const aberta = await entrarNaConta(lojaId, dados);
+    return aberta === "bloqueada" ? ERRO_BLOQUEIO : (aberta ?? ERRO_LOGIN);
+  });
+}
+
+/** Cria a conta, ou completa a antiga que ainda não tem senha, e já entra nela. */
+export async function criar(
+  slug: string,
+  digitado: DigitadoLogin,
+  codigosGuardados: string[],
+): Promise<RespostaLogin> {
+  return abrirConta(
+    slug,
+    digitado,
+    codigosGuardados,
+    async (lojaId, dados) => (await criarConta(lojaId, dados)) ?? ERRO_TEM_CONTA,
+  );
+}
+
+async function abrirConta(
+  slug: string,
+  digitado: DigitadoLogin,
+  codigosGuardados: string[],
+  /** Devolve a conta ou o aviso para a pessoa. */
+  achar: (lojaId: string, dados: DigitadoLogin) => Promise<ContaAberta | string>,
+): Promise<RespostaLogin> {
+  const validacao = validarLogin(digitado);
+  if (!validacao.ok) return validacao;
   try {
     const loja = await buscarLoja(slug);
-    if (!loja) return { ok: false, erro: ERRO_ENTRAR };
-    const id = await criarOuAbrirConta(loja.id, telefone);
+    if (!loja) return { ok: false, geral: ERRO_ENTRAR };
+    const achada = await achar(loja.id, validacao.dados);
+    if (typeof achada === "string") return { ok: false, geral: achada };
     // Se falhar, a pessoa entra assim mesmo: os pedidos continuam no navegador.
     const passados = await passarParaConta(
-      { id, lojaId: loja.id, telefone },
+      achada.conta,
       conferirCodigos(codigosGuardados),
     ).catch((falha) => {
       console.error(falha);
       return [];
     });
-    await abrirSessao(slug, id);
+    await abrirSessao(slug, achada.sessao);
     refresh();
     return { ok: true, passados };
   } catch (falha) {
     console.error(falha);
-    return { ok: false, erro: ERRO_ENTRAR };
+    return { ok: false, geral: ERRO_ENTRAR };
   }
 }
 

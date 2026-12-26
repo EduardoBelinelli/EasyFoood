@@ -2,12 +2,13 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { enviarPedido } from "@/app/loja/[slug]/acoes";
-import { entrar, pedirDeNovo, sair } from "@/app/loja/[slug]/acoes-conta";
+import { criar, entrar, pedirDeNovo, sair } from "@/app/loja/[slug]/acoes-conta";
 import { Carrinho } from "@/app/loja/[slug]/carrinho";
 import { deixarParaAbrir } from "@/app/loja/[slug]/carrinho-repetido";
 import { LojaCliente } from "@/app/loja/[slug]/loja-cliente";
 import { GET } from "@/app/loja/[slug]/pedidos/dados/route";
 import { Lista, MeusPedidos } from "@/app/loja/[slug]/pedidos/meus-pedidos";
+import PaginaPerfil from "@/app/loja/[slug]/perfil/page";
 import PaginaMeusPedidos, { metadata } from "@/app/loja/[slug]/pedidos/page";
 import { Acompanhamento } from "@/app/pedido/[codigo]/acompanhamento";
 import { montarCarrinho, type ItemCarrinho } from "@/lib/carrinho";
@@ -15,6 +16,7 @@ import { buscarConta } from "@/lib/conta-cliente";
 import type { CardapioCliente, PedidoCliente } from "@/lib/dados-cliente";
 import { situacaoDoPedido } from "@/lib/etapas";
 import { dataEHora } from "@/lib/horario";
+import { mesmoUsuario, validarLogin } from "@/lib/login-cliente";
 import {
   codigosGuardados,
   esquecerPedidos,
@@ -22,6 +24,7 @@ import {
   pedidosQueValem,
 } from "@/lib/pedidos-navegador";
 import { repetirPedido, type ItemDoPedido } from "@/lib/pedir-de-novo";
+import { protegerSenha, senhaConfere } from "@/lib/senha-cliente";
 import { mostrarTelefone, normalizarTelefone } from "@/lib/telefone";
 
 const id = (n: number) => `10000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
@@ -33,6 +36,8 @@ const BACON = id(5);
 const QUEIJO = id(6);
 const CHAVE = id(7);
 const FONE = "11912345678";
+const SENHA = "Minha senha 1";
+const LOGIN = { usuario: "João Silva", telefone: "(11) 91234-5678", senha: SENHA };
 
 type Linha = Record<string, unknown>;
 
@@ -52,6 +57,7 @@ vi.mock("@/lib/supabase/secreta", () => {
     let mudanca: Linha | null = null;
     let nova: Linha | null = null;
     let conflito: string[] = [];
+    let soNova = false;
     let limite = Infinity;
     let recente = false;
     let uma = false;
@@ -62,6 +68,7 @@ vi.mock("@/lib/supabase/secreta", () => {
       if (nova) {
         const { ...valores } = nova;
         let linha = linhas.find((l) => conflito.every((c) => l[c] === valores[c]));
+        if (linha && soNova) return { data: null, error: null };
         if (!linha) linhas.push((linha = { id: crypto.randomUUID(), ...valores }));
         return { data: linha, error: null };
       }
@@ -81,6 +88,9 @@ vi.mock("@/lib/supabase/secreta", () => {
       overrideTypes: () => corrente,
       eq: (c: string, v: unknown) => (filtros.push((l) => l[c] === v), corrente),
       is: (c: string, v: unknown) => (filtros.push((l) => (l[c] ?? null) === v), corrente),
+      not: (c: string, _is: string, v: unknown) => (
+        filtros.push((l) => (l[c] ?? null) !== v), corrente
+      ),
       in: (c: string, vs: unknown[]) => (filtros.push((l) => vs.includes(l[c])), corrente),
       order: (c: string, o?: { ascending?: boolean }) => {
         if (c === "criado_em" && o?.ascending === false) recente = true;
@@ -88,8 +98,9 @@ vi.mock("@/lib/supabase/secreta", () => {
       },
       limit: (n: number) => ((limite = n), corrente),
       update: (v: Linha) => ((mudanca = v), corrente),
-      upsert: (v: Linha, o: { onConflict: string }) => {
+      upsert: (v: Linha, o: { onConflict: string; ignoreDuplicates?: boolean }) => {
         nova = v;
+        soNova = o.ignoreDuplicates === true;
         conflito = o.onConflict.split(",");
         return corrente;
       },
@@ -102,6 +113,20 @@ vi.mock("@/lib/supabase/secreta", () => {
   return {
     criarClienteSecreto: () => ({ from: tabela, rpc }),
     temChaveSecreta: () => true,
+  };
+});
+// O cálculo de verdade, mas barato: aqui não importa que ele demore.
+vi.mock("node:crypto", async (original) => {
+  const crypto = await original<typeof import("node:crypto")>();
+  return {
+    ...crypto,
+    scrypt: (
+      senha: string,
+      sal: Buffer,
+      tamanho: number,
+      _custo: object,
+      fim: (erro: Error | null, hash: Buffer) => void,
+    ) => crypto.scrypt(senha, sal, tamanho, { N: 2 }, fim),
   };
 });
 vi.mock("next/headers", () => ({
@@ -121,7 +146,7 @@ vi.mock("next/navigation", () => ({
   },
 }));
 
-// Tudo o que uma tela aberta com o telefone não pode mostrar.
+// Tudo o que as telas da conta não podem mostrar.
 const PESSOAIS = {
   cliente_nome: "Ana Segredo",
   endereco_entrega: "Rua Secreta, 10",
@@ -160,7 +185,24 @@ function pedido(n: number, mudanca: Linha = {}): Linha {
   };
 }
 const codigo = (n: number) => id(n + 2000);
-const contaDe = (slug: string) => cookies.get(`cliente-${slug}`)?.value;
+const sessaoDe = (slug: string) => cookies.get(`cliente-${slug}`)?.value;
+const contaDe = (slug: string) =>
+  banco.clientes?.find(({ sessao }) => sessao === sessaoDe(slug))?.id;
+
+/** O mesmo que a função do sql/012, que é testada à parte num banco de verdade. */
+function tentarEntrar({ p_loja_id, p_telefone }: Linha) {
+  if (falhas.has("tentar_entrar")) return { data: null, error: { message: "segredo" } };
+  const conta = banco.clientes?.find(
+    (c) => c.loja_id === p_loja_id && c.telefone === p_telefone && c.senha_hash,
+  );
+  if (!conta) return { data: null, error: null };
+  const ate = conta.bloqueado_ate as number | null | undefined;
+  if (ate && ate > Date.now()) return { data: { bloqueada: true }, error: null };
+  conta.tentativas = ate ? 1 : Number(conta.tentativas ?? 0) + 1;
+  conta.bloqueado_ate = Number(conta.tentativas) >= 5 ? Date.now() + 900_000 : null;
+  const { id, usuario, senha_hash, sessao } = conta;
+  return { data: { id, usuario, senha_hash, sessao }, error: null };
+}
 
 beforeEach(() => {
   for (const nome of Object.keys(banco)) delete banco[nome];
@@ -171,10 +213,11 @@ beforeEach(() => {
   falhas.clear();
   cookies.clear();
   refresh.mockClear();
-  rpc.mockReset().mockResolvedValue({
-    data: { codigo: CHAVE, na_conta: false },
-    error: null,
-  });
+  rpc.mockReset().mockImplementation(async (funcao: string, dados: Linha) =>
+    funcao === "tentar_entrar"
+      ? tentarEntrar(dados)
+      : { data: { codigo: CHAVE, na_conta: false }, error: null },
+  );
   vi.spyOn(console, "error").mockImplementation(() => {});
 });
 afterEach(() => {
@@ -214,44 +257,238 @@ describe("telefone", () => {
   });
 });
 
-describe("entrar", () => {
-  it("cria na primeira vez e abre a mesma depois, com resposta igual", async () => {
-    const primeira = await entrar("x-tudo", "(11) 91234-5678", []);
-    const conta = contaDe("x-tudo");
-    cookies.clear();
-    const segunda = await entrar("x-tudo", "+55 11 91234-5678", []);
-    expect(primeira).toEqual({ ok: true, passados: [] });
-    expect(segunda).toEqual(primeira);
-    expect(contaDe("x-tudo")).toBe(conta);
-    expect(banco.clientes).toEqual([{ id: conta, loja_id: LOJA, telefone: FONE }]);
+describe("os três dados", () => {
+  it.each(["Ana", "João Silva", "ana.b-c_1", "123", "a".repeat(30), " Zé 1 "])(
+    "usuário aceito: %j",
+    (usuario) => {
+      expect(validarLogin({ ...LOGIN, usuario })).toEqual({
+        ok: true,
+        dados: { usuario: usuario.trim(), telefone: FONE, senha: SENHA },
+      });
+    },
+  );
+
+  it.each(["", "ab", " ab ", "a".repeat(31), "ana@b", "<b>ana", "ana\nbia", 5, null])(
+    "usuário recusado: %j",
+    (usuario) => {
+      expect(validarLogin({ ...LOGIN, usuario: usuario as never })).toEqual({
+        ok: false,
+        erros: { usuario: "Use de 3 a 30 letras ou números." },
+      });
+    },
+  );
+
+  it("cada campo com o seu erro; a senha não perde os espaços", () => {
+    expect(validarLogin({ usuario: "", telefone: "1", senha: "1234567" })).toEqual({
+      ok: false,
+      erros: {
+        usuario: "Use de 3 a 30 letras ou números.",
+        telefone: "Escreva o telefone com DDD, como (11) 91234-5678.",
+        senha: "A senha precisa ter pelo menos 8 caracteres.",
+      },
+    });
+    expect(validarLogin({ ...LOGIN, senha: "ã".repeat(37) })).toMatchObject({
+      erros: { senha: "Use uma senha menor." },
+    });
+    expect(validarLogin({ ...LOGIN, senha: " 123456 " })).toMatchObject({
+      dados: { senha: " 123456 " },
+    });
+    expect(validarLogin(null).ok).toBe(false);
   });
 
-  it("dois toques juntos dão uma conta só e nenhum erro", async () => {
-    const respostas = await Promise.all([
-      entrar("x-tudo", FONE, []),
-      entrar("x-tudo", FONE, []),
-    ]);
-    expect(respostas.map(({ ok }) => ok)).toEqual([true, true]);
+  it("compara o usuário sem maiúscula, acento e espaço sobrando", () => {
+    for (const igual of ["joao silva", "JOÃO  SILVA", " João Silva "]) {
+      expect(mesmoUsuario(igual, "João Silva")).toBe(true);
+    }
+    expect(mesmoUsuario("joaosilva", "João Silva")).toBe(false);
+  });
+
+  it("a senha guardada não mostra a digitada e muda a cada conta", async () => {
+    const [uma, outra] = await Promise.all([protegerSenha(SENHA), protegerSenha(SENHA)]);
+    expect(uma).not.toBe(outra);
+    expect(uma).not.toContain(SENHA);
+    expect(await senhaConfere(SENHA, uma)).toBe(true);
+    expect(await senhaConfere(SENHA, outra)).toBe(true);
+    expect(await senhaConfere(SENHA.toLowerCase(), uma)).toBe(false);
+    expect(await senhaConfere(`${SENHA} `, uma)).toBe(false);
+    expect(await senhaConfere(SENHA, null)).toBe(false);
+  });
+});
+
+const antiga = (mudanca: Linha = {}): Linha => ({
+  id: id(50),
+  loja_id: LOJA,
+  telefone: FONE,
+  usuario: null,
+  senha_hash: null,
+  sessao: id(60),
+  ...mudanca,
+});
+
+describe("criar conta", () => {
+  it("guarda o usuário como foi escrito, a senha protegida e já abre a conta", async () => {
+    expect(await criar("x-tudo", LOGIN, [])).toEqual({ ok: true, passados: [] });
+    const [conta] = banco.clientes;
+    expect(conta).toMatchObject({ loja_id: LOJA, telefone: FONE, usuario: "João Silva" });
+    expect(JSON.stringify(conta)).not.toContain(SENHA);
+    expect(await senhaConfere(SENHA, conta.senha_hash as string)).toBe(true);
+    expect(contaDe("x-tudo")).toBe(conta.id);
+    expect(refresh).toHaveBeenCalledOnce();
+  });
+
+  it("telefone que já tem senha: avisa e não muda nada", async () => {
+    await criar("x-tudo", LOGIN, []);
+    cookies.clear();
+    const antes = structuredClone(banco.clientes);
+    expect(
+      await criar("x-tudo", { ...LOGIN, usuario: "Outro", senha: "outra senha" }, []),
+    ).toEqual({
+      ok: false,
+      geral: "Este telefone já tem conta nesta loja. Toque em Entrar.",
+    });
+    expect(banco.clientes).toEqual(antes);
+    expect(cookies.size).toBe(0);
+  });
+
+  it("conta antiga é completada, com outra sessão e os mesmos pedidos", async () => {
+    banco.clientes = [antiga()];
+    banco.pedidos = [pedido(1, { cliente_id: id(50) })];
+    expect(await criar("x-tudo", LOGIN, [])).toEqual({ ok: true, passados: [] });
+    expect(banco.clientes).toHaveLength(1);
+    expect(banco.clientes[0]).toMatchObject({ id: id(50), usuario: "João Silva" });
+    expect(banco.clientes[0].sessao).not.toBe(id(60));
+    expect(contaDe("x-tudo")).toBe(id(50));
+    expect(banco.pedidos[0].cliente_id).toBe(id(50));
+  });
+
+  it.each([
+    ["conta nova", []],
+    ["conta antiga", [antiga()]],
+  ])("dois toques ao mesmo tempo, %s: uma conta só e uma senha só", async (_nome, contas) => {
+    banco.clientes = structuredClone(contas);
+    const senhas = ["primeira senha", "segunda senha"];
+    const respostas = await Promise.all(
+      senhas.map((senha) => criar("x-tudo", { ...LOGIN, senha }, [])),
+    );
+    expect(respostas.map(({ ok }) => ok).toSorted()).toEqual([false, true]);
+    expect(banco.clientes).toHaveLength(1);
+    const venceu = senhas[respostas.findIndex(({ ok }) => ok)];
+    expect(await senhaConfere(venceu, banco.clientes[0].senha_hash as string)).toBe(true);
+  });
+
+  it("dados inválidos não chegam ao banco", async () => {
+    const ruim = { usuario: "a", telefone: "1234", senha: "curta" };
+    for (const acao of [criar, entrar]) {
+      expect(await acao("x-tudo", ruim, [])).toEqual({
+        ok: false,
+        erros: {
+          usuario: "Use de 3 a 30 letras ou números.",
+          telefone: "Escreva o telefone com DDD, como (11) 91234-5678.",
+          senha: "A senha precisa ter pelo menos 8 caracteres.",
+        },
+      });
+    }
+    expect(banco.clientes).toBeUndefined();
+    expect(rpc).not.toHaveBeenCalled();
+  });
+
+  it("loja que não existe não cria conta", async () => {
+    expect((await criar("nao-existe", LOGIN, [])).ok).toBe(false);
+    expect((await criar(["x-tudo"] as never, LOGIN, [])).ok).toBe(false);
+    expect(banco.clientes).toBeUndefined();
+  });
+});
+
+describe("entrar", () => {
+  const ERRADO = { ok: false, geral: "Usuário, telefone ou senha incorretos." };
+  const BLOQUEADA = {
+    ok: false,
+    geral: "Muitas tentativas. Tente de novo em 15 minutos.",
+  };
+  const errar = () => entrar("x-tudo", { ...LOGIN, senha: "senha errada" }, []);
+
+  beforeEach(async () => {
+    await criar("x-tudo", LOGIN, []);
+    cookies.clear();
+  });
+
+  it.each([
+    LOGIN,
+    { ...LOGIN, usuario: "  joao SILVA " },
+    { ...LOGIN, telefone: "+55 11 91234-5678" },
+  ])("com os três certos: %j", async (digitado) => {
+    expect(await entrar("x-tudo", digitado, [])).toEqual({ ok: true, passados: [] });
+    expect(contaDe("x-tudo")).toBe(banco.clientes[0].id);
+  });
+
+  it.each([
+    ["usuário", "x-tudo", { usuario: "Maria" }],
+    ["telefone, sem conta", "x-tudo", { telefone: "11988887777" }],
+    ["senha", "x-tudo", { senha: "outra senha" }],
+    ["senha com maiúscula trocada", "x-tudo", { senha: SENHA.toUpperCase() }],
+    ["senha com espaço a mais", "x-tudo", { senha: `${SENHA} ` }],
+    ["loja", "outra", {}],
+  ])("%s: o mesmo erro, sem abrir nem criar conta", async (_nome, slug, mudanca) => {
+    expect(await entrar(slug, { ...LOGIN, ...mudanca }, [])).toEqual(ERRADO);
+    expect(cookies.size).toBe(0);
     expect(banco.clientes).toHaveLength(1);
   });
 
+  it("conta antiga, sem senha: o mesmo erro, e ela continua sem senha", async () => {
+    banco.clientes = [antiga()];
+    expect(await entrar("x-tudo", LOGIN, [])).toEqual(ERRADO);
+    expect(banco.clientes).toEqual([antiga()]);
+    expect(cookies.size).toBe(0);
+  });
+
+  it("5 erros bloqueiam até os dados certos; insistir não aumenta o prazo", async () => {
+    for (let vez = 0; vez < 5; vez++) expect(await errar()).toEqual(ERRADO);
+    const { bloqueado_ate } = banco.clientes[0];
+    expect(await entrar("x-tudo", LOGIN, [])).toEqual(BLOQUEADA);
+    expect(await errar()).toEqual(BLOQUEADA);
+    expect(banco.clientes[0].bloqueado_ate).toBe(bloqueado_ate);
+    expect(cookies.size).toBe(0);
+
+    // Passado o prazo, a contagem recomeça do zero.
+    banco.clientes[0].bloqueado_ate = Date.now() - 1;
+    expect(await errar()).toEqual(ERRADO);
+    expect(banco.clientes[0].tentativas).toBe(1);
+    expect((await entrar("x-tudo", LOGIN, [])).ok).toBe(true);
+  });
+
+  it("4 erros e um acerto zeram a contagem", async () => {
+    for (let vez = 0; vez < 4; vez++) await errar();
+    expect((await entrar("x-tudo", LOGIN, [])).ok).toBe(true);
+    expect(banco.clientes[0]).toMatchObject({ tentativas: 0, bloqueado_ate: null });
+  });
+
+  it("tentativas ao mesmo tempo não passam do limite", async () => {
+    const respostas = await Promise.all(Array.from({ length: 12 }, errar));
+    const geral = respostas.map((resposta) => !resposta.ok && resposta.geral);
+    expect(geral.filter((texto) => texto === ERRADO.geral)).toHaveLength(5);
+    expect(geral.filter((texto) => texto === BLOQUEADA.geral)).toHaveLength(7);
+  });
+
   it("o mesmo telefone em duas lojas são duas contas, com cookies separados", async () => {
-    await entrar("x-tudo", FONE, []);
-    await entrar("outra", FONE, []);
+    await entrar("x-tudo", LOGIN, []);
+    await criar("outra", LOGIN, []);
     expect(banco.clientes.map(({ loja_id }) => loja_id)).toEqual([LOJA, OUTRA]);
     expect(contaDe("x-tudo")).not.toBe(contaDe("outra"));
     await sair("outra");
     expect([...cookies.keys()]).toEqual(["cliente-x-tudo"]);
+    expect(await buscarConta("x-tudo")).not.toBeNull();
+    expect(await buscarConta("outra")).toBeNull();
   });
 
   it.each([
     ["production", true],
     ["development", false],
-  ])("o cookie guarda só o id; em %s, secure é %s", async (ambiente, secure) => {
+  ])("o cookie guarda só a sessão; em %s, secure é %s", async (ambiente, secure) => {
     vi.stubEnv("NODE_ENV", ambiente);
-    await entrar("x-tudo", FONE, []);
+    await entrar("x-tudo", LOGIN, []);
+    expect(banco.clientes[0].sessao).not.toBe(banco.clientes[0].id);
     expect(cookies.get("cliente-x-tudo")).toEqual({
-      value: banco.clientes[0].id,
+      value: banco.clientes[0].sessao,
       opcoes: {
         httpOnly: true,
         sameSite: "lax",
@@ -262,41 +499,39 @@ describe("entrar", () => {
     });
   });
 
-  it("telefone inválido não chega ao banco", async () => {
-    expect(await entrar("x-tudo", "1234", [])).toEqual({
-      ok: false,
-      erro: "Escreva o telefone com DDD, como (11) 91234-5678.",
-    });
-    expect(banco.clientes).toBeUndefined();
-  });
-
-  it.each(["lojas", "clientes"])("falha em %s vira aviso, sem abrir sessão", async (onde) => {
-    falhas.add(onde);
-    expect(await entrar("x-tudo", FONE, [])).toEqual({
-      ok: false,
-      erro: "Não consegui entrar. Tente de novo.",
-    });
-    expect(cookies.size).toBe(0);
-  });
-
-  it("loja que não existe não cria conta", async () => {
-    expect((await entrar("nao-existe", FONE, [])).ok).toBe(false);
-    expect((await entrar(["x-tudo"] as never, FONE, [])).ok).toBe(false);
-    expect(banco.clientes).toBeUndefined();
-  });
+  it.each(["lojas", "clientes", "tentar_entrar"])(
+    "falha em %s vira o aviso geral, sem abrir sessão nem mostrar a senha no log",
+    async (onde) => {
+      falhas.add(onde);
+      const geral = "Não consegui entrar. Tente de novo.";
+      expect(await entrar("x-tudo", LOGIN, [])).toEqual({ ok: false, geral });
+      if (onde !== "tentar_entrar") {
+        expect(await criar("x-tudo", LOGIN, [])).toEqual({ ok: false, geral });
+      }
+      expect(cookies.size).toBe(0);
+      const log = vi.mocked(console.error).mock.calls.flat().map(String).join();
+      expect(log).toContain("Falha ao");
+      expect(log).not.toContain(SENHA);
+    },
+  );
 });
 
 describe("sessão", () => {
-  const conta = { id: id(50), loja_id: LOJA, telefone: FONE };
+  const conta = antiga({ usuario: "João", senha_hash: "x.y" });
   beforeEach(() => {
-    banco.clientes = [conta, { id: id(51), loja_id: OUTRA, telefone: FONE }];
+    banco.clientes = [
+      conta,
+      { ...conta, id: id(51), loja_id: OUTRA, sessao: id(61) },
+      antiga({ id: id(52), telefone: "1133334444", sessao: id(62) }),
+    ];
   });
 
   it("cookie da própria loja vale", async () => {
-    cookies.set("cliente-x-tudo", { value: conta.id });
+    cookies.set("cliente-x-tudo", { value: id(60) });
     expect(await buscarConta("x-tudo")).toEqual({
-      id: conta.id,
+      id: id(50),
       lojaId: LOJA,
+      usuario: "João",
       telefone: FONE,
     });
   });
@@ -304,7 +539,9 @@ describe("sessão", () => {
   it.each([
     ["sem cookie", undefined],
     ["com lixo", "abc' or 1=1"],
-    ["de outra loja", id(51)],
+    ["antigo, com o id da conta", id(50)],
+    ["de outra loja", id(61)],
+    ["de conta sem senha", id(62)],
     ["de conta excluída", id(99)],
   ])("%s é como não ter conta", async (_nome, value) => {
     if (value) cookies.set("cliente-x-tudo", { value });
@@ -339,7 +576,7 @@ describe("pedido com e sem conta", () => {
   });
 
   it("com conta, manda a da sessão e o telefone digitado só para este pedido", async () => {
-    await entrar("x-tudo", FONE, []);
+    await criar("x-tudo", LOGIN, []);
     rpc.mockResolvedValue({ data: { codigo: CHAVE, na_conta: true }, error: null });
     const extra = { ...digitado, cliente_id: id(50) };
     expect(await enviarPedido("x-tudo", CHAVE, extra, itens, 1000)).toMatchObject({
@@ -353,9 +590,32 @@ describe("pedido com e sem conta", () => {
   });
 
   it("a conta de uma loja não vai no pedido de outra", async () => {
-    await entrar("outra", FONE, []);
+    await criar("outra", LOGIN, []);
     await enviarPedido("x-tudo", CHAVE, digitado, itens, 1000);
     expect(rpc.mock.lastCall?.[1].p_cliente_id).toBeNull();
+  });
+
+  it.each(["id da conta", "sessão de outra loja"])(
+    "cookie com %s: o pedido segue sem conta",
+    async (qual) => {
+      await criar("x-tudo", LOGIN, []);
+      await criar("outra", LOGIN, []);
+      const value = qual === "id da conta" ? contaDe("x-tudo") : sessaoDe("outra");
+      cookies.set("cliente-x-tudo", { value: String(value) });
+      expect((await enviarPedido("x-tudo", CHAVE, digitado, itens, 1000)).ok).toBe(true);
+      expect(rpc.mock.lastCall?.[1].p_cliente_id).toBeNull();
+    },
+  );
+
+  it("se não der para conferir a conta, avisa em vez de perder a ligação", async () => {
+    await criar("x-tudo", LOGIN, []);
+    falhas.add("clientes");
+    rpc.mockClear();
+    expect(await enviarPedido("x-tudo", CHAVE, digitado, itens, 1000)).toMatchObject({
+      ok: false,
+      geral: expect.any(String),
+    });
+    expect(rpc).not.toHaveBeenCalled();
   });
 });
 
@@ -369,7 +629,7 @@ describe("passar pedidos para a conta", () => {
       pedido(5, { cliente_id: id(77) }),
       pedido(6), // não está neste navegador
     ];
-    const resposta = await entrar("x-tudo", FONE, [
+    const resposta = await criar("x-tudo", LOGIN, [
       ...[1, 2, 3, 4, 5].map(codigo),
       "lixo",
     ]);
@@ -383,11 +643,16 @@ describe("passar pedidos para a conta", () => {
       id(77),
       null,
     ]);
+    // Entrar também passa os que faltam.
+    expect(await entrar("x-tudo", LOGIN, [codigo(6)])).toEqual({
+      ok: true,
+      passados: [codigo(6)],
+    });
   });
 
   it("se falhar, entra assim mesmo e a lista do navegador continua", async () => {
     falhas.add("pedidos");
-    expect(await entrar("x-tudo", FONE, [codigo(1)])).toEqual({
+    expect(await criar("x-tudo", LOGIN, [codigo(1)])).toEqual({
       ok: true,
       passados: [],
     });
@@ -395,7 +660,7 @@ describe("passar pedidos para a conta", () => {
   });
 
   it("lista que não é lista não quebra", async () => {
-    expect(await entrar("x-tudo", FONE, null as never)).toEqual({
+    expect(await criar("x-tudo", LOGIN, null as never)).toEqual({
       ok: true,
       passados: [],
     });
@@ -419,7 +684,7 @@ describe("meus pedidos", () => {
   };
 
   it("com conta: só os dela naquela loja, do mais novo ao mais antigo, até 30", async () => {
-    await entrar("x-tudo", FONE, []);
+    await criar("x-tudo", LOGIN, []);
     const cliente_id = contaDe("x-tudo");
     banco.pedidos = [
       ...Array.from({ length: 32 }, (_, n) => pedido(n + 1, { cliente_id })),
@@ -430,8 +695,9 @@ describe("meus pedidos", () => {
     const html = await pagina();
     const numeros = [...html.matchAll(/Pedido nº (\d+)/g)].map(([, n]) => Number(n));
     expect(numeros).toEqual(Array.from({ length: 30 }, (_, n) => 32 - n));
-    expect(html).toContain("(11) 91234-5678");
-    expect(html).toContain(">Sair<");
+    // O telefone e o "Sair" ficam em Perfil.
+    expect(html).not.toContain("91234-5678");
+    expect(html).not.toContain(">Sair<");
     expect(html).toContain(">Pedir de novo<");
     expect(html).toContain(`href="/pedido/${codigo(32)}"`);
     expect(html).toContain("2× X-Burger");
@@ -442,17 +708,17 @@ describe("meus pedidos", () => {
   });
 
   it("conta sem pedidos", async () => {
-    await entrar("x-tudo", FONE, []);
+    await criar("x-tudo", LOGIN, []);
     const html = await pagina();
     expect(html).toContain("Você ainda não fez pedidos aqui.");
     expect(html).toContain('href="/loja/x-tudo"');
     expect(html).toContain("Ver cardápio");
   });
 
-  it("sem conta: não mostra pedido no HTML, só o botão de entrar", async () => {
+  it("sem conta: não mostra pedido no HTML, só o link para Perfil", async () => {
     banco.pedidos = [pedido(1)];
     const html = await pagina();
-    expect(html).toContain(">Entrar<");
+    expect(html).toMatch(/<a [^>]*href="\/loja\/x-tudo\/perfil"[^>]*>Entrar</);
     expect(html).not.toContain("Pedir de novo");
     expect(html).not.toContain("Pedido nº");
   });
@@ -514,7 +780,7 @@ describe("meus pedidos", () => {
 
   // Com conta, a lista vem da página; sem conta, dos dados que o navegador busca.
   const comConta = async () => {
-    await entrar("x-tudo", FONE, []);
+    await criar("x-tudo", LOGIN, []);
     banco.pedidos[0].cliente_id = contaDe("x-tudo");
     return pagina();
   };
@@ -561,6 +827,67 @@ describe("meus pedidos", () => {
 
   it("data e hora no horário de Brasília", () => {
     expect(dataEHora("2026-12-26T01:30:00Z")).toBe("25/12/2026, 22:30");
+  });
+});
+
+describe("perfil", () => {
+  const pagina = (slug = "x-tudo") =>
+    PaginaPerfil({
+      params: Promise.resolve({ slug }),
+      searchParams: Promise.resolve({}),
+    });
+
+  it("sem conta: o formulário de entrar, que nunca vai para o endereço", async () => {
+    const html = renderToStaticMarkup(await pagina());
+    expect(html).toContain("X-Tudo</p>");
+    expect(html).toContain(">Perfil</h1>");
+    expect(html).toContain("--color-destaque:#1D4ED8");
+    expect(html).toContain("Entre para guardar seus pedidos e pedir de novo quando quiser.");
+    expect(html).toMatch(/<form [^>]*method="post"/);
+    for (const nome of ["Nome de usuário", "Telefone com DDD", "Senha"]) {
+      expect(html).toContain(`>${nome}</label>`);
+    }
+    expect(html).toMatch(/<input[^>]*type="password"[^>]*autocomplete="current-password"/i);
+    expect(html).toMatch(/<button type="submit"[^>]*>Entrar</);
+    expect(html).toContain("Ainda não tem conta?");
+    expect(html).toContain(">Criar conta<");
+    expect(html).not.toContain(">Sair<");
+  });
+
+  it("com conta: usuário, telefone e Sair, e mais nada da conta", async () => {
+    await criar("x-tudo", LOGIN, []);
+    const elemento = await pagina();
+    const html = renderToStaticMarkup(elemento);
+    expect(html).toContain("João Silva");
+    expect(html).toContain("(11) 91234-5678");
+    expect(html).toContain(">Sair<");
+    expect(html).not.toContain("<input");
+    const { id: conta, senha_hash, sessao } = banco.clientes[0];
+    // O que a página manda para o navegador, além do que aparece.
+    const enviado = html + JSON.stringify(elemento.props);
+    for (const segredo of [SENHA, conta, senha_hash, sessao]) {
+      expect(enviado).not.toContain(segredo);
+    }
+    await sair("x-tudo");
+    expect(renderToStaticMarkup(await pagina())).toContain("Ainda não tem conta?");
+  });
+
+  it("nenhuma resposta leva senha, hash, sessão ou id da conta", async () => {
+    banco.pedidos = [pedido(1)];
+    const respostas = [
+      await criar("x-tudo", LOGIN, [codigo(1)]),
+      await criar("x-tudo", LOGIN, []),
+      await entrar("x-tudo", LOGIN, []),
+      await entrar("x-tudo", { ...LOGIN, usuario: "Maria" }, []),
+    ];
+    const { id: conta, senha_hash, sessao } = banco.clientes[0];
+    for (const segredo of [SENHA, conta, senha_hash, sessao]) {
+      expect(JSON.stringify(respostas)).not.toContain(segredo);
+    }
+  });
+
+  it("loja que não existe dá 404", async () => {
+    await expect(pagina("nao-existe")).rejects.toThrow("404");
   });
 });
 
@@ -706,7 +1033,7 @@ describe("pedir de novo", () => {
 
   describe("no servidor", () => {
     beforeEach(async () => {
-      await entrar("x-tudo", FONE, []);
+      await criar("x-tudo", LOGIN, []);
       const cliente_id = contaDe("x-tudo");
       banco.pedidos = [
         pedido(1, { cliente_id }),
@@ -793,10 +1120,11 @@ describe("na tela", () => {
   const loja = (telefoneDaConta?: string) =>
     renderToStaticMarkup(createElement(LojaCliente, { cardapio, telefoneDaConta }));
 
-  it("topo: Entrar só sem conta; Meus pedidos fica no menu", () => {
-    expect(loja()).not.toContain("Meus pedidos");
-    expect(loja()).toContain(">Entrar<");
-    expect(loja(FONE)).not.toContain(">Entrar<");
+  it("topo sem Entrar e sem Meus pedidos: os dois ficam no menu", () => {
+    for (const html of [loja(), loja(FONE)]) {
+      expect(html).not.toContain("Meus pedidos");
+      expect(html).not.toContain(">Entrar<");
+    }
   });
 
   it("quem vem de Pedir de novo encontra o carrinho aberto", () => {
@@ -809,7 +1137,7 @@ describe("na tela", () => {
       createElement(MeusPedidos, {
         slug: "x-tudo",
         loja: { nome: "X-Tudo", cor: "azul" },
-        conta: { telefone: FONE, pedidos: [] },
+        conta: { pedidos: [] },
       }),
     );
     expect(html).toContain("--color-destaque:#1D4ED8");

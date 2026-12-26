@@ -19,10 +19,8 @@ import { guardar, ler } from "@/lib/guardado";
 import { dataEHora } from "@/lib/horario";
 import { codigosGuardados } from "@/lib/pedidos-navegador";
 import { avisoFora } from "@/lib/pedir-de-novo";
-import { mostrarTelefone } from "@/lib/telefone";
-import { pedirDeNovo, sair } from "../acoes-conta";
+import { pedirDeNovo } from "../acoes-conta";
 import { deixarParaAbrir } from "../carrinho-repetido";
-import { Entrar } from "../entrar";
 import { ERRO_REPETIR } from "../mensagens-conta";
 import { chaveDoCarrinho } from "../usar-carrinho";
 
@@ -30,7 +28,7 @@ type Props = {
   slug: string;
   loja: Omit<LojaDaConta, "id">;
   /** Null para quem não entrou: os pedidos vêm dos códigos guardados no navegador. */
-  conta: { telefone: string; pedidos: PedidoDaLista[] } | null;
+  conta: { pedidos: PedidoDaLista[] } | null;
 };
 
 export function MeusPedidos({ slug, loja, conta }: Props) {
@@ -52,7 +50,6 @@ export function MeusPedidos({ slug, loja, conta }: Props) {
 
 function ComConta({
   slug,
-  telefone,
   pedidos,
 }: { slug: string } & NonNullable<Props["conta"]>) {
   const router = useRouter();
@@ -90,42 +87,29 @@ function ComConta({
   }
 
   return (
-    <>
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="font-medium">{mostrarTelefone(telefone)}</p>
-        <button
-          type="button"
-          className="botao-leve"
-          disabled={ocupado}
-          onClick={() => iniciar(() => sair(slug))}
-        >
-          Sair
-        </button>
-      </div>
-      <Lista
-        slug={slug}
-        pedidos={pedidos}
-        acao={(codigo) => (
-          <>
-            <button
-              type="button"
-              className="botao"
-              disabled={ocupado}
-              onClick={() => repetir(codigo)}
-            >
-              Pedir de novo
-            </button>
-            {erro?.codigo === codigo && (
-              <div role="alert" className="w-full text-red-700 wrap-anywhere">
-                {erro.textos.map((texto) => (
-                  <p key={texto}>{texto}</p>
-                ))}
-              </div>
-            )}
-          </>
-        )}
-      />
-    </>
+    <Lista
+      slug={slug}
+      pedidos={pedidos}
+      acao={(codigo) => (
+        <>
+          <button
+            type="button"
+            className="botao"
+            disabled={ocupado}
+            onClick={() => repetir(codigo)}
+          >
+            Pedir de novo
+          </button>
+          {erro?.codigo === codigo && (
+            <div role="alert" className="w-full text-red-700 wrap-anywhere">
+              {erro.textos.map((texto) => (
+                <p key={texto}>{texto}</p>
+              ))}
+            </div>
+          )}
+        </>
+      )}
+    />
   );
 }
 
@@ -133,7 +117,6 @@ function SemConta({ slug }: { slug: string }) {
   // Null enquanto carrega.
   const [pedidos, setPedidos] = useState<PedidoDaLista[] | "falhou" | null>(null);
   const [tentativa, setTentativa] = useState(0);
-  const [entrando, setEntrando] = useState(false);
 
   useEffect(() => {
     const consulta = new AbortController();
@@ -160,13 +143,13 @@ function SemConta({ slug }: { slug: string }) {
       <div className="cartao flex flex-col items-start gap-3">
         {pedidos !== null && pedidos.length > 0 && (
           <p>
-            Estes pedidos ficam guardados neste aparelho por 12 horas. Entre com seu
-            telefone para não perder.
+            Estes pedidos ficam guardados neste aparelho por 12 horas. Entre na sua
+            conta para não perder.
           </p>
         )}
-        <button type="button" className="botao" onClick={() => setEntrando(true)}>
+        <Link href={`/loja/${slug}/perfil`} className="botao">
           Entrar
-        </button>
+        </Link>
       </div>
       {pedidos === null ? (
         <p role="status">Carregando...</p>
@@ -187,7 +170,6 @@ function SemConta({ slug }: { slug: string }) {
       ) : (
         <Lista slug={slug} pedidos={pedidos} />
       )}
-      {entrando && <Entrar slug={slug} aoFechar={() => setEntrando(false)} />}
     </>
   );
 }

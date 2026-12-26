@@ -3,7 +3,7 @@
 import { refresh } from "next/cache";
 import { idValido } from "@/lib/cardapio";
 import { conferirItem, MAXIMO_LINHAS, type ItemCarrinho } from "@/lib/carrinho";
-import { idDaSessao } from "@/lib/conta-cliente";
+import { buscarConta } from "@/lib/conta-cliente";
 import {
   ERRO_ENVIAR,
   traduzirRecusa,
@@ -21,7 +21,7 @@ export type ResultadoPedido =
 /**
  * Preço, taxa e total são calculados no banco, pela função criar_pedido. O
  * totalVisto só serve para ela avisar se o cliente estava vendo outro valor. A conta
- * vem do cookie, e a função confere se ela é desta loja.
+ * é a da sessão aberta nesta loja, e a função confere de novo se é da loja.
  */
 export async function enviarPedido(
   slug: string,
@@ -46,12 +46,21 @@ export async function enviarPedido(
     return { ok: false, geral: ERRO_ENVIAR };
   }
 
+  let conta;
+  try {
+    conta = await buscarConta(slug);
+  } catch (falha) {
+    // Melhor tentar de novo do que perder o pedido da conta.
+    console.error(falha);
+    return { ok: false, geral: ERRO_ENVIAR };
+  }
+
   const { data, error } = await criarClienteSecreto().rpc("criar_pedido", {
     p_slug: slug,
     p_chave_envio: chaveEnvio,
     p_nome: dados.nome,
     p_telefone: dados.telefone,
-    p_cliente_id: await idDaSessao(slug),
+    p_cliente_id: conta?.id ?? null,
     p_tipo: dados.tipo,
     p_endereco: dados.endereco,
     p_observacao: dados.observacao,
