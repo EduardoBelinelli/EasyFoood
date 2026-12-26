@@ -74,7 +74,7 @@ export function DetalhesPedido({ pedido, erro, aoCancelar, aoFechar }: Props) {
         >
           Fechar
         </button>
-        {podeMudar(pedido.status, "cancelado") && (
+        {podeMudar(pedido.tipo, pedido.status, "cancelado") && (
           <button
             type="button"
             className="botao-leve text-red-700"

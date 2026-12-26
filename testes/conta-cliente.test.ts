@@ -468,6 +468,7 @@ describe("meus pedidos", () => {
         criadoEm: "2026-12-01T00:01:00.000Z",
         status: "novo",
         pagamento: "pago",
+        tipo: "entrega",
         totalCentavos: 1690,
         itens: [
           {
@@ -494,15 +495,17 @@ describe("meus pedidos", () => {
   });
 
   it.each([
-    ["novo", "pendente", "Aguardando pagamento"],
-    ["novo", "pago", "Pedido recebido"],
-    ["em_preparo", "pago", "Em preparo"],
-    ["pronto", "pago", "Pronto"],
-    ["concluido", "pago", "Concluído"],
-    ["cancelado", "pendente", "Pedido cancelado"],
-    ["cancelado", "estornado", "Pedido cancelado"],
-  ] as const)("situação de %s e %s: %s", (status, pagamento, texto) => {
-    expect(situacaoDoPedido({ status, pagamento })).toBe(texto);
+    ["retirada", "novo", "pendente", "Aguardando pagamento"],
+    ["retirada", "novo", "pago", "Pedido recebido"],
+    ["retirada", "em_preparo", "pago", "Em preparo"],
+    ["retirada", "pronto", "pago", "Pronto"],
+    ["retirada", "concluido", "pago", "Concluído"],
+    ["entrega", "saiu_para_entrega", "pago", "Saiu para entrega"],
+    ["entrega", "concluido", "pago", "Entregue"],
+    ["retirada", "cancelado", "pendente", "Pedido cancelado"],
+    ["retirada", "cancelado", "estornado", "Pedido cancelado"],
+  ] as const)("situação de %s, %s e %s: %s", (tipo, status, pagamento, texto) => {
+    expect(situacaoDoPedido({ tipo, status, pagamento })).toBe(texto);
   });
 
   it("data e hora no horário de Brasília", () => {

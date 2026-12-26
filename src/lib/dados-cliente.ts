@@ -3,6 +3,7 @@ import { cache } from "react";
 import { COR_PADRAO, corValida, type Cor } from "./aparencia";
 import { emOrdemAlfabetica, type Bairro, type BairroCliente } from "./bairros";
 import { idValido, type Grupo } from "./cardapio";
+import type { Etapa } from "./etapas";
 import { enderecoFoto } from "./foto";
 import { faltaOpcao, type Escolha, type GrupoCliente } from "./opcoes";
 import type { TipoPedido } from "./pedido";
@@ -158,7 +159,7 @@ export const buscarCardapio = cache(
 
 export type PedidoCliente = {
   numero: number;
-  status: "novo" | "em_preparo" | "pronto" | "concluido" | "cancelado";
+  status: Etapa;
   pagamento: "pendente" | "pago" | "estornado";
   tipo: TipoPedido;
   taxaEntregaCentavos: number;
@@ -169,7 +170,7 @@ export type PedidoCliente = {
     precoCentavos: number;
     opcoes: Escolha[];
   }[];
-  /** O telefone só vai quando a tela pede para falar com a loja. */
+  /** O telefone é o da loja, que já é público no cardápio. */
   loja: { nome: string; slug: string; telefone: string | null };
 };
 
@@ -222,7 +223,7 @@ export async function buscarPedido(codigo: string): Promise<PedidoCliente | null
     loja: {
       nome: loja.data?.nome,
       slug: loja.data?.slug,
-      telefone: pedido.status === "cancelado" ? loja.data?.telefone : null,
+      telefone: loja.data?.telefone,
     },
   };
 }

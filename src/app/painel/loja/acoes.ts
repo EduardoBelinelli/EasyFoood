@@ -14,6 +14,11 @@ import {
   type DigitadoLoja,
   type ErrosLoja,
 } from "@/lib/dados-loja";
+import {
+  validarEntregador,
+  type DigitadoEntregador,
+  type ErrosEntregador,
+} from "@/lib/entregadores";
 import { ERRO_ENVIAR_FOTO } from "@/lib/foto";
 import { apagarFoto, conferirFoto, enviarFoto } from "@/lib/guardar-foto";
 import { criarClienteServidor } from "@/lib/supabase/servidor";
@@ -26,6 +31,9 @@ export type ResultadoSalvar =
 export type ResultadoBairro =
   | { ok: true }
   | { ok: false; erros: ErrosBairro; geral?: string };
+export type ResultadoEntregador =
+  | { ok: true }
+  | { ok: false; erros: ErrosEntregador; geral?: string };
 
 const FALHA: Resultado = { ok: false, erro: ERRO_SALVAR };
 const FALHA_BAIRRO: ResultadoBairro = { ok: false, erros: {}, geral: ERRO_SALVAR };
@@ -132,6 +140,57 @@ export async function excluirBairro(id: string): Promise<Resultado> {
     .eq("loja_id", loja.id);
   if (error) {
     console.error("Falha ao excluir o bairro:", error.code, error.message);
+    return FALHA;
+  }
+  revalidatePath("/painel/loja");
+  return { ok: true };
+}
+
+/** Sem id, cadastra; com id, edita. */
+export async function salvarEntregador(
+  id: string | null,
+  digitado: DigitadoEntregador,
+): Promise<ResultadoEntregador> {
+  const loja = await exigirLoja();
+  const falha: ResultadoEntregador = { ok: false, erros: {}, geral: ERRO_SALVAR };
+  if (id !== null && !idValido(id)) return falha;
+  const validacao = validarEntregador(digitado);
+  if (!validacao.ok) return validacao;
+  const { dados } = validacao;
+
+  const supabase = await criarClienteServidor();
+  const tabela = supabase.from("entregadores");
+  // O single() acusa erro se nenhuma linha foi gravada.
+  const { error } = await (id
+    ? tabela.update(dados).eq("id", id).eq("loja_id", loja.id)
+    : tabela.insert({ ...dados, loja_id: loja.id })
+  )
+    .select("id")
+    .single();
+  if (error) {
+    // 23505: o banco não deixa repetir o número na mesma loja.
+    if (error.code === "23505") {
+      return { ok: false, erros: { whatsapp: "Você já cadastrou esse número." } };
+    }
+    console.error("Falha ao salvar o entregador:", error.code, error.message);
+    return falha;
+  }
+  revalidatePath("/painel/loja");
+  return { ok: true };
+}
+
+export async function excluirEntregador(id: string): Promise<Resultado> {
+  const loja = await exigirLoja();
+  if (!idValido(id)) return FALHA;
+
+  const supabase = await criarClienteServidor();
+  const { error } = await supabase
+    .from("entregadores")
+    .delete()
+    .eq("id", id)
+    .eq("loja_id", loja.id);
+  if (error) {
+    console.error("Falha ao excluir o entregador:", error.code, error.message);
     return FALHA;
   }
   revalidatePath("/painel/loja");

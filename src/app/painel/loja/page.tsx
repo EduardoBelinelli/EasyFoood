@@ -1,10 +1,12 @@
 import type { Metadata } from "next";
 import { buscarLoja } from "@/lib/acesso";
 import { emOrdemAlfabetica, type Bairro } from "@/lib/bairros";
+import { buscarEntregadores } from "@/lib/dados-entregadores";
 import { configSupabase } from "@/lib/supabase/config";
 import { criarClienteServidor } from "@/lib/supabase/servidor";
 import { Aparencia } from "./aparencia";
 import { BairrosEntrega } from "./bairros";
+import { Entregadores } from "./entregadores";
 import { FormularioLoja } from "./formulario-loja";
 
 export const metadata: Metadata = { title: "Loja" };
@@ -21,7 +23,10 @@ export default async function PaginaLoja() {
       <FormularioLoja loja={loja} />
       {loja && <Aparencia loja={loja} />}
       {loja?.aceita_entrega && (
-        <BairrosEntrega bairros={await buscarBairros(loja.id)} />
+        <>
+          <BairrosEntrega bairros={await buscarBairros(loja.id)} />
+          <Entregadores entregadores={await buscarEntregadores(loja.id)} />
+        </>
       )}
     </>
   );

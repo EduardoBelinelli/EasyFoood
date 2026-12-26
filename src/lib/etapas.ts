@@ -1,56 +1,94 @@
-export type Etapa = "novo" | "em_preparo" | "pronto" | "concluido" | "cancelado";
+import type { TipoPedido } from "./pedido";
 
-type EtapaAberta = "novo" | "em_preparo" | "pronto";
+export type Etapa =
+  | "novo"
+  | "em_preparo"
+  | "pronto"
+  | "saiu_para_entrega"
+  | "concluido"
+  | "cancelado";
 
-/** Etapas em andamento, na ordem, com o próximo passo de cada uma. */
-export const ETAPAS_ABERTAS: {
-  etapa: EtapaAberta;
-  titulo: string;
-  proxima: Etapa;
-  botao: string;
-}[] = [
-  {
-    etapa: "novo",
-    titulo: "Novos",
-    proxima: "em_preparo",
-    botao: "Começar preparo",
-  },
-  {
-    etapa: "em_preparo",
-    titulo: "Em preparo",
-    proxima: "pronto",
-    botao: "Marcar como pronto",
-  },
-  {
-    etapa: "pronto",
-    titulo: "Prontos",
-    proxima: "concluido",
-    botao: "Concluir",
-  },
+/** Etapas em andamento, na ordem das colunas do painel. */
+export const ETAPAS_ABERTAS: { etapa: Etapa; titulo: string }[] = [
+  { etapa: "novo", titulo: "Novos" },
+  { etapa: "em_preparo", titulo: "Em preparo" },
+  { etapa: "pronto", titulo: "Prontos" },
+  { etapa: "saiu_para_entrega", titulo: "Em entrega" },
 ];
 
-/** Um passo de cada vez, ou cancelar enquanto não terminou. */
-export function podeMudar(de: unknown, para: unknown): boolean {
-  const atual = ETAPAS_ABERTAS.find(({ etapa }) => etapa === de);
-  return Boolean(atual) && (para === atual?.proxima || para === "cancelado");
+/** Do pagamento ao fim. Só a entrega passa por "saiu_para_entrega". */
+const CAMINHOS: Record<TipoPedido, Etapa[]> = {
+  retirada: ["novo", "em_preparo", "pronto", "concluido"],
+  entrega: ["novo", "em_preparo", "pronto", "saiu_para_entrega", "concluido"],
+};
+
+function proximaEtapa(tipo: TipoPedido, de: unknown): Etapa | undefined {
+  const posicao = CAMINHOS[tipo].findIndex((etapa) => etapa === de);
+  return posicao < 0 ? undefined : CAMINHOS[tipo][posicao + 1];
 }
+
+/**
+ * Tipos de pedido que podem dar este passo: um de cada vez, ou cancelar enquanto
+ * não terminou. Lista vazia: ninguém pode.
+ */
+export function tiposDoPasso(de: unknown, para: unknown): TipoPedido[] {
+  return (["retirada", "entrega"] as const).filter((tipo) => {
+    const proxima = proximaEtapa(tipo, de);
+    return proxima !== undefined && (para === proxima || para === "cancelado");
+  });
+}
+
+export function podeMudar(tipo: TipoPedido, de: unknown, para: unknown): boolean {
+  return tiposDoPasso(de, para).includes(tipo);
+}
+
+const BOTOES: Partial<Record<Etapa, string>> = {
+  em_preparo: "Começar preparo",
+  pronto: "Marcar como pronto",
+  saiu_para_entrega: "Saiu para entrega",
+  concluido: "Concluir",
+};
+
+/** Para onde o pedido vai e o botão do painel que leva até lá. Null se terminou. */
+export function proximoPasso({ tipo, status }: { tipo: TipoPedido; status: Etapa }) {
+  const para = proximaEtapa(tipo, status);
+  if (!para) return null;
+  const entregue = tipo === "entrega" && para === "concluido";
+  return { para, botao: entregue ? "Marcar como entregue" : BOTOES[para] };
+}
+
+const TEXTOS: Record<Etapa, string> = {
+  novo: "Pedido recebido",
+  em_preparo: "Em preparo",
+  pronto: "Pronto",
+  saiu_para_entrega: "Saiu para entrega",
+  concluido: "Concluído",
+  cancelado: "Pedido cancelado",
+};
+
+/** No banco, a última etapa é sempre "concluido": só o texto muda com o tipo. */
+export function textoDaEtapa(tipo: TipoPedido, etapa: Etapa): string {
+  return tipo === "entrega" && etapa === "concluido" ? "Entregue" : TEXTOS[etapa];
+}
+
+type PedidoDoCliente = { tipo: TipoPedido; status: Etapa; pagamento: string };
 
 /** Etapas que o cliente acompanha em /pedido/{codigo}. */
-export const ETAPAS_CLIENTE: { status: Etapa; texto: string }[] = [
-  { status: "novo", texto: "Pedido recebido" },
-  { status: "em_preparo", texto: "Em preparo" },
-  { status: "pronto", texto: "Pronto" },
-  { status: "concluido", texto: "Concluído" },
-];
-
-/** O mesmo texto da tela do pedido, para a lista em Meus pedidos. */
-export function situacaoDoPedido(pedido: { status: Etapa; pagamento: string }): string {
-  if (pedido.status === "cancelado") return "Pedido cancelado";
-  return ETAPAS_CLIENTE[etapaDoCliente(pedido)]?.texto ?? "Aguardando pagamento";
+export function etapasDoCliente(tipo: TipoPedido): { status: Etapa; texto: string }[] {
+  return CAMINHOS[tipo].map((status) => ({
+    status,
+    texto: textoDaEtapa(tipo, status),
+  }));
 }
 
-/** Posição em ETAPAS_CLIENTE; -1 enquanto o pagamento está pendente. */
-export function etapaDoCliente(pedido: { status: Etapa; pagamento: string }): number {
-  if (pedido.pagamento === "pendente") return -1;
-  return ETAPAS_CLIENTE.findIndex(({ status }) => status === pedido.status);
+/** O mesmo texto da tela do pedido, para a lista em Meus pedidos. */
+export function situacaoDoPedido({ tipo, status, pagamento }: PedidoDoCliente): string {
+  return pagamento === "pendente" && status !== "cancelado"
+    ? "Aguardando pagamento"
+    : textoDaEtapa(tipo, status);
+}
+
+/** Posição em etapasDoCliente; -1 enquanto o pagamento está pendente. */
+export function etapaDoCliente({ tipo, status, pagamento }: PedidoDoCliente): number {
+  return pagamento === "pendente" ? -1 : CAMINHOS[tipo].indexOf(status);
 }

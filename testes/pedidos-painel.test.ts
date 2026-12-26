@@ -54,27 +54,46 @@ beforeEach(() => {
 });
 afterEach(() => vi.useRealTimers());
 
-const etapas: Etapa[] = ["novo", "em_preparo", "pronto", "concluido", "cancelado"];
+const etapas: Etapa[] = [
+  "novo",
+  "em_preparo",
+  "pronto",
+  "saiu_para_entrega",
+  "concluido",
+  "cancelado",
+];
 
 describe("caminhos de etapa", () => {
-  const permitidos = [
+  const comuns = [
     "novo>em_preparo",
     "em_preparo>pronto",
-    "pronto>concluido",
     "novo>cancelado",
     "em_preparo>cancelado",
     "pronto>cancelado",
   ];
-  const todos = etapas.flatMap((de) => etapas.map((para) => [de, para] as const));
+  const permitidos = {
+    retirada: [...comuns, "pronto>concluido"],
+    entrega: [
+      ...comuns,
+      "pronto>saiu_para_entrega",
+      "saiu_para_entrega>concluido",
+      "saiu_para_entrega>cancelado",
+    ],
+  };
+  const todos = (["retirada", "entrega"] as const).flatMap((tipo) =>
+    etapas.flatMap((de) => etapas.map((para) => [tipo, de, para] as const)),
+  );
 
-  it.each(todos)("%s para %s", (de, para) => {
-    expect(podeMudar(de, para)).toBe(permitidos.includes(`${de}>${para}`));
+  it.each(todos)("%s: %s para %s", (tipo, de, para) => {
+    expect(podeMudar(tipo, de, para)).toBe(
+      permitidos[tipo].includes(`${de}>${para}`),
+    );
   });
 
   it("não quebra com valor estranho", () => {
-    expect(podeMudar("constructor", undefined)).toBe(false);
-    expect(podeMudar(undefined, undefined)).toBe(false);
-    expect(podeMudar(null, "cancelado")).toBe(false);
+    expect(podeMudar("entrega", "constructor", undefined)).toBe(false);
+    expect(podeMudar("entrega", undefined, undefined)).toBe(false);
+    expect(podeMudar("entrega", null, "cancelado")).toBe(false);
   });
 });
 
@@ -131,7 +150,7 @@ describe("busca dos pedidos", () => {
     expect(comandos).toContainEqual(["eq", "pagamento_status", "pago"]);
     expect(comandos).toContainEqual([
       "or",
-      'status.in.(novo,em_preparo,pronto),atualizado_em.gte."2026-12-24T03:00:00.000Z"',
+      'status.in.(novo,em_preparo,pronto,saiu_para_entrega),atualizado_em.gte."2026-12-24T03:00:00.000Z"',
     ]);
   });
 

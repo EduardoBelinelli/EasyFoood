@@ -144,9 +144,9 @@ export function PainelPedidos({ lojaId, inicial }: Props) {
         </p>
       )}
 
-      <div role="group" aria-label="Etapas" className="mb-4 flex gap-1">
+      <div role="group" aria-label="Etapas" className="-mx-4 mb-4 flex gap-1 overflow-x-auto px-4 py-1 md:mx-0 md:px-1">
         <Aba
-          className="hidden lg:block"
+          className="hidden xl:block"
           atual={!vendoFinalizados}
           aoTocar={() => setAba("novo")}
         >
@@ -155,7 +155,7 @@ export function PainelPedidos({ lojaId, inicial }: Props) {
         {ETAPAS_ABERTAS.map(({ etapa, titulo }) => (
           <Aba
             key={etapa}
-            className="flex-1 lg:hidden"
+            className="grow xl:hidden"
             atual={aba === etapa}
             aoTocar={() => setAba(etapa)}
           >
@@ -163,7 +163,7 @@ export function PainelPedidos({ lojaId, inicial }: Props) {
           </Aba>
         ))}
         <Aba
-          className="flex-1 lg:flex-none"
+          className="grow xl:grow-0"
           atual={vendoFinalizados}
           aoTocar={() => setAba("finalizados")}
         >
@@ -182,16 +182,16 @@ export function PainelPedidos({ lojaId, inicial }: Props) {
           Nenhum pedido ainda. Quando um cliente pagar, ele aparece aqui.
         </p>
       ) : (
-        <div className="lg:grid lg:grid-cols-3 lg:gap-4">
+        <div className="xl:grid xl:grid-cols-4 xl:gap-4">
           {ETAPAS_ABERTAS.map(({ etapa, titulo }) => {
             const daEtapa = naEtapa(etapa);
             return (
               <section
                 key={etapa}
                 aria-label={titulo}
-                className={`min-w-0 lg:block ${aba === etapa ? "" : "hidden"}`}
+                className={`min-w-0 xl:block ${aba === etapa ? "" : "hidden"}`}
               >
-                <h2 className="mb-3 hidden text-lg font-bold lg:block">
+                <h2 className="mb-3 hidden text-lg font-bold xl:block">
                   {titulo} ({daEtapa.length})
                 </h2>
                 {daEtapa.length === 0 ? (
@@ -254,7 +254,7 @@ function Aba({
       type="button"
       aria-pressed={atual}
       onClick={aoTocar}
-      className={`min-h-11 rounded-lg px-1 py-2 text-sm font-semibold lg:px-4 lg:text-base ${className} ${
+      className={`min-h-11 shrink-0 rounded-lg px-3 py-2 text-sm font-semibold whitespace-nowrap xl:px-4 xl:text-base ${className} ${
         atual ? "bg-destaque-claro text-destaque" : "text-stone-700 hover:bg-stone-100"
       }`}
     >

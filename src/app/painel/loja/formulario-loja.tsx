@@ -110,6 +110,7 @@ export function FormularioLoja({ loja }: { loja: Loja | null }) {
         <Campo
           rotulo="Telefone"
           erro={erros.telefone}
+          ajuda="Use um número com WhatsApp. É para ele que o cliente envia o comprovante."
           type="tel"
           autoComplete="tel"
           value={digitado.telefone}

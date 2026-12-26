@@ -4,8 +4,10 @@ Sistema para lanchonetes de bairro: o restaurante monta o cardápio e recebe ped
 
 Já está pronto:
 
-- **Painel do restaurante:** login, dados da loja, banner, logo e cor do cardápio, bairros de entrega com a taxa de cada um, pedido mínimo, cadastro do cardápio, com fotos, adicionais e opções (como bacon, ponto da carne e tamanho), e pedidos pagos chegando ao vivo, com aviso sonoro.
-- **Tela do cliente:** cardápio em `/loja/{endereço da loja}`, com o visual de cada loja, busca de produtos, escolha de adicionais e opções, carrinho, entrega por bairro ou retirada, pedido e acompanhamento. O cliente compra sem conta ou entra só com o telefone, vê os pedidos em **Meus pedidos** e, com conta, pode pedir de novo. Sem conta, os pedidos ficam guardados no navegador por 12 horas.
+- **Painel do restaurante:** login, dados da loja, banner, logo e cor do cardápio, bairros de entrega com a taxa de cada um, pedido mínimo, entregadores, cadastro do cardápio, com fotos, adicionais e opções (como bacon, ponto da carne e tamanho), e pedidos pagos chegando ao vivo, com aviso sonoro. A entrega tem a etapa **Saiu para entrega**, e o pedido pronto pode ser mandado a um entregador pelo WhatsApp.
+- **Tela do cliente:** cardápio em `/loja/{endereço da loja}`, com o visual de cada loja, busca de produtos, escolha de adicionais e opções, carrinho, entrega por bairro ou retirada, pedido e acompanhamento. O cliente compra sem conta ou entra só com o telefone, vê os pedidos em **Meus pedidos** e, com conta, pode pedir de novo. Sem conta, os pedidos ficam guardados no navegador por 12 horas. Na tela do pedido, dá para mandar o comprovante para o WhatsApp da loja.
+
+O sistema só abre o WhatsApp com a mensagem pronta: quem toca em enviar é a pessoa. Mandar o comprovante **não** marca o pedido como pago.
 
 > **A conta por telefone não confirma quem é o dono do número.** Não há senha nem código por SMS: quem digitar o telefone de outra pessoa vê o que ela pediu naquela loja, com data e valor. Por isso, essas telas nunca mostram nome, endereço, bairro, ponto de referência nem observação.
 
@@ -24,7 +26,7 @@ Você precisa do [Node.js](https://nodejs.org) versão 22 ou mais nova e de uma 
 
 ### 2. Criar as tabelas
 
-Rode os sete arquivos da pasta `sql`, um de cada vez e nesta ordem:
+Rode os oito arquivos da pasta `sql`, um de cada vez e nesta ordem:
 
 1. `sql/001_base.sql`: tabelas e segurança.
 2. `sql/002_fotos.sql`: lugar das imagens: fotos dos produtos, banner e logo.
@@ -33,6 +35,7 @@ Rode os sete arquivos da pasta `sql`, um de cada vez e nesta ordem:
 5. `sql/005_entrega_bairros.sql`: bairros de entrega e pedido mínimo.
 6. `sql/006_visual_loja.sql`: banner, logo e cor do cardápio.
 7. `sql/007_clientes.sql`: conta do cliente por telefone e fim do e-mail do cliente.
+8. `sql/008_entregadores.sql`: etapa "Saiu para entrega" e entregadores.
 
 Para cada um:
 

@@ -3,9 +3,10 @@
 import { useTransition } from "react";
 import { EscolhasItem } from "@/componentes/escolhas-item";
 import { centavosParaTexto } from "@/lib/dinheiro";
-import { ETAPAS_ABERTAS, type Etapa } from "@/lib/etapas";
+import { proximoPasso, textoDaEtapa, type Etapa } from "@/lib/etapas";
 import { haQuantoTempo } from "@/lib/horario";
 import type { PedidoPainel } from "@/lib/pedidos-painel";
+import { ChamarEntregador } from "./chamar-entregador";
 
 type Props = {
   pedido: PedidoPainel;
@@ -16,7 +17,7 @@ type Props = {
 
 export function CartaoPedido({ pedido, agora, aoAbrir, aoMudar }: Props) {
   const [salvando, iniciar] = useTransition();
-  const passo = ETAPAS_ABERTAS.find(({ etapa }) => etapa === pedido.status);
+  const passo = proximoPasso(pedido);
 
   return (
     <li className="overflow-hidden rounded-xl border border-stone-200 bg-white">
@@ -59,18 +60,23 @@ export function CartaoPedido({ pedido, agora, aoAbrir, aoMudar }: Props) {
         </span>
         {!passo && (
           <span className="font-semibold">
-            {pedido.status === "cancelado" ? "Cancelado" : "Concluído"}
+            {pedido.status === "cancelado"
+              ? "Cancelado"
+              : textoDaEtapa(pedido.tipo, pedido.status)}
           </span>
         )}
       </button>
       {passo && (
-        <div className="px-4 pb-4">
+        <div className="flex flex-col gap-2 px-4 pb-4">
+          {pedido.tipo === "entrega" && pedido.status === "pronto" && (
+            <ChamarEntregador pedido={pedido} />
+          )}
           <button
             type="button"
             className="botao w-full"
             aria-label={`${passo.botao}: pedido ${pedido.numero}`}
             disabled={salvando}
-            onClick={() => iniciar(() => aoMudar(passo.proxima))}
+            onClick={() => iniciar(() => aoMudar(passo.para))}
           >
             {passo.botao}
           </button>

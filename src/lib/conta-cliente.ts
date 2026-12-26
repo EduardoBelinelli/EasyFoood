@@ -5,6 +5,7 @@ import { idValido } from "./cardapio";
 import { corValida, COR_PADRAO, type Cor } from "./aparencia";
 import type { Etapa } from "./etapas";
 import type { Escolha } from "./opcoes";
+import type { TipoPedido } from "./pedido";
 import { MAXIMO_PEDIDOS } from "./pedidos-navegador";
 import { slugValido } from "./slug";
 import { criarClienteSecreto } from "./supabase/secreta";
@@ -133,6 +134,7 @@ export type PedidoDaLista = {
   criadoEm: string;
   status: Etapa;
   pagamento: "pendente" | "pago" | "estornado";
+  tipo: TipoPedido;
   totalCentavos: number;
   itens: { nome: string; quantidade: number; opcoes: Escolha[] }[];
 };
@@ -153,7 +155,7 @@ export async function buscarPedidosDaLista(
   const daLoja = criarClienteSecreto()
     .from("pedidos")
     .select(
-      "codigo, numero, criado_em, status, pagamento_status, total_centavos, pedido_itens(nome, quantidade, opcoes)",
+      "codigo, numero, criado_em, status, pagamento_status, tipo, total_centavos, pedido_itens(nome, quantidade, opcoes)",
     )
     .eq("loja_id", lojaId);
   const { data, error } = await (
@@ -173,6 +175,7 @@ export async function buscarPedidosDaLista(
     criadoEm: pedido.criado_em,
     status: pedido.status,
     pagamento: pedido.pagamento_status,
+    tipo: pedido.tipo,
     totalCentavos: pedido.total_centavos,
     itens: pedido.pedido_itens.map(({ nome, quantidade, opcoes }) => ({
       nome,

@@ -1,6 +1,6 @@
 import "server-only";
 import { exigirLoja } from "./acesso";
-import type { Etapa } from "./etapas";
+import { ETAPAS_ABERTAS, type Etapa } from "./etapas";
 import { inicioDoDia } from "./horario";
 import type { Escolha } from "./opcoes";
 import { criarClienteServidor } from "./supabase/servidor";
@@ -47,7 +47,7 @@ export async function buscarPedidosDaLoja(): Promise<ListaPedidos> {
     .eq("loja_id", loja.id)
     .eq("pagamento_status", "pago")
     .or(
-      `status.in.(novo,em_preparo,pronto),atualizado_em.gte."${inicioDoDia(agora)}"`,
+      `status.in.(${ETAPAS_ABERTAS.map(({ etapa }) => etapa)}),atualizado_em.gte."${inicioDoDia(agora)}"`,
     )
     .order("pago_em")
     .order("numero")

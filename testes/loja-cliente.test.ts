@@ -545,7 +545,7 @@ describe("campos devolvidos ao cliente", () => {
         opcoes: [{ grupo: "Adicionais", nome: "Bacon" }],
       },
     ],
-    loja: { nome: "X-Tudo", slug: "x-tudo", telefone: null },
+    loja: { nome: "X-Tudo", slug: "x-tudo", telefone: "(11) 3333-4444" },
   };
 
   it("cardápio: só o que a tela usa, sem categoria vazia", async () => {

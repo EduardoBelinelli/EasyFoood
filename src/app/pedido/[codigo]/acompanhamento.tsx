@@ -5,7 +5,9 @@ import { useEffect, useState, type ReactNode } from "react";
 import { EscolhasItem } from "@/componentes/escolhas-item";
 import type { PedidoCliente } from "@/lib/dados-cliente";
 import { centavosParaTexto } from "@/lib/dinheiro";
-import { etapaDoCliente, ETAPAS_CLIENTE } from "@/lib/etapas";
+import { etapaDoCliente, etapasDoCliente } from "@/lib/etapas";
+import { normalizarTelefone } from "@/lib/telefone";
+import { linkWhatsApp, mensagemDoComprovante } from "@/lib/whatsapp";
 
 const INTERVALO = 10_000;
 
@@ -55,6 +57,7 @@ export function Acompanhamento({ codigo, inicial, pagamento }: Props) {
   }, [codigo, terminou, inicial]);
 
   const etapaAtual = etapaDoCliente(pedido);
+  const whatsapp = normalizarTelefone(pedido.loja.telefone);
 
   return (
     <main className="mx-auto flex w-full max-w-lg flex-col gap-4 p-4 pb-28">
@@ -90,13 +93,31 @@ export function Acompanhamento({ codigo, inicial, pagamento }: Props) {
               Pagamento aprovado
             </p>
           )}
+          {whatsapp && pedido.pagamento !== "estornado" && (
+            <section className="cartao flex flex-col items-start gap-1">
+              <a
+                href={linkWhatsApp(
+                  whatsapp,
+                  mensagemDoComprovante(pedido.numero, pedido.totalCentavos),
+                )}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="botao-leve border border-stone-300"
+              >
+                Enviar comprovante
+              </a>
+              <p className="text-sm text-stone-600">
+                Anexe a foto ou o PDF na conversa.
+              </p>
+            </section>
+          )}
           <section className="cartao">
             <h2 className="mb-3 text-lg font-bold">Andamento</h2>
             {pedido.pagamento === "pendente" && (
               <p className="mb-3 font-bold">Aguardando pagamento</p>
             )}
             <ol className="flex flex-col gap-3">
-              {ETAPAS_CLIENTE.map(({ status: etapa, texto }, posicao) => (
+              {etapasDoCliente(pedido.tipo).map(({ status: etapa, texto }, posicao) => (
                 <li
                   key={etapa}
                   aria-current={posicao === etapaAtual ? "step" : undefined}
