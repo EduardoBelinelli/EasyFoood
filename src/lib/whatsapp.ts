@@ -21,7 +21,7 @@ export function mensagemDaEntrega(
     ["Total", `${centavosParaTexto(pedido.total_centavos)} (já pago)`],
   ];
   return [
-    `Entrega do pedido nº ${pedido.numero}`,
+    `Nova corrida! Entrega do pedido nº ${pedido.numero}`,
     ...linhas.flatMap(([rotulo, valor]) =>
       valor?.trim() ? [`${rotulo}: ${valor.trim()}`] : [],
     ),

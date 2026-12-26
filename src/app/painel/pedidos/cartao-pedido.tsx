@@ -1,12 +1,11 @@
 "use client";
 
-import { useTransition, type ReactNode } from "react";
-import { EscolhasItem } from "@/componentes/escolhas-item";
-import { centavosParaTexto } from "@/lib/dinheiro";
-import { proximoPasso, textoDaEtapa, type Etapa } from "@/lib/etapas";
+import { useTransition } from "react";
+import { proximoPasso, type Etapa } from "@/lib/etapas";
 import { haQuantoTempo } from "@/lib/horario";
 import type { PedidoPainel } from "@/lib/pedidos-painel";
 import { ChamarEntregador } from "./chamar-entregador";
+import { ItensDoCupom, Linha, Situacao, Titulo, TRACEJADO, Valores } from "./cupom";
 
 type Props = {
   pedido: PedidoPainel;
@@ -27,9 +26,7 @@ export function CartaoPedido({ pedido, agora, aoAbrir, aoMudar }: Props) {
         onClick={aoAbrir}
         className="flex w-full flex-col gap-1 px-2 text-left font-mono wrap-anywhere after:absolute after:inset-0"
       >
-        <span className="mb-1 text-center text-2xl font-bold">
-          PEDIDO Nº {pedido.numero}
-        </span>
+        <Titulo numero={pedido.numero} />
         <Linha rotulo="Cliente">{pedido.cliente_nome}</Linha>
         <Linha rotulo="Tipo">
           {pedido.tipo === "entrega" ? "Entrega" : "Retirada"}
@@ -39,40 +36,13 @@ export function CartaoPedido({ pedido, agora, aoAbrir, aoMudar }: Props) {
         )}
         <Linha rotulo="Pago">{haQuantoTempo(pedido.pago_em, agora)}</Linha>
         <span className={TRACEJADO} />
-        {pedido.observacao && (
-          <span className="w-fit rounded bg-amber-100 px-2 font-semibold text-amber-950">
-            {pedido.observacao}
-          </span>
-        )}
-        {pedido.pedido_itens.map((item, posicao) => (
-          <span key={posicao} className="mb-1">
-            <Valor centavos={item.preco_unitario_centavos * item.quantidade}>
-              <span className="font-semibold">{item.quantidade}×</span> {item.nome}
-            </Valor>
-            <EscolhasItem escolhas={item.opcoes} />
-            {item.observacao && (
-              <span className="block w-fit rounded bg-amber-100 px-2 font-semibold text-amber-950">
-                {item.observacao}
-              </span>
-            )}
-          </span>
-        ))}
+        <ItensDoCupom pedido={pedido} />
         <span className={TRACEJADO} />
-        <Valor centavos={pedido.subtotal_centavos}>Subtotal</Valor>
-        {pedido.tipo === "entrega" && (
-          <Valor centavos={pedido.taxa_entrega_centavos}>Taxa de entrega</Valor>
-        )}
-        <span className="text-xl font-bold">
-          <Valor centavos={pedido.total_centavos}>TOTAL</Valor>
-        </span>
+        <Valores pedido={pedido} />
         {!passo && (
           <>
             <span className={TRACEJADO} />
-            <span className="text-center font-semibold">
-              {pedido.status === "cancelado"
-                ? "Cancelado"
-                : textoDaEtapa(pedido.tipo, pedido.status)}
-            </span>
+            <Situacao pedido={pedido} />
           </>
         )}
       </button>
@@ -93,27 +63,5 @@ export function CartaoPedido({ pedido, agora, aoAbrir, aoMudar }: Props) {
         </div>
       )}
     </li>
-  );
-}
-
-const TRACEJADO = "my-2 border-t border-dashed border-stone-500";
-
-/** O rótulo fica inteiro; o texto comprido quebra a linha. */
-function Linha({ rotulo, children }: { rotulo: string; children: ReactNode }) {
-  return (
-    <span className="flex justify-between gap-2">
-      <span className="shrink-0">{rotulo}</span>
-      <span className="text-right">{children}</span>
-    </span>
-  );
-}
-
-/** O nome comprido quebra a linha; o preço fica inteiro. */
-function Valor({ centavos, children }: { centavos: number; children: ReactNode }) {
-  return (
-    <span className="flex justify-between gap-2">
-      <span>{children}</span>
-      <span className="shrink-0 whitespace-nowrap">{centavosParaTexto(centavos)}</span>
-    </span>
   );
 }

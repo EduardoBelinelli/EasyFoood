@@ -19,6 +19,8 @@ type PropsJanela = {
    * estas classes. Quem usa monta o cabeçalho. Também fecha ao tocar fora.
    */
   cheia?: string;
+  /** Opcional: a janela é um cupom de papel. Quem usa monta o título e a rolagem. */
+  cupom?: boolean;
   children: ReactNode;
 };
 
@@ -36,6 +38,7 @@ export function Janela({
   travada,
   aoFechar,
   cheia,
+  cupom = false,
   children,
 }: PropsJanela) {
   const ref = useRef<HTMLDialogElement>(null);
@@ -43,6 +46,7 @@ export function Janela({
   // Quem arrasta para selecionar um texto e solta fora não quer fechar.
   const comecouFora = useRef(false);
   const ehCheia = cheia !== undefined;
+  const comTitulo = !ehCheia && !cupom;
 
   useLayoutEffect(() => {
     const janela = ref.current;
@@ -57,8 +61,8 @@ export function Janela({
   return (
     <dialog
       ref={ref}
-      aria-label={ehCheia ? titulo : undefined}
-      aria-labelledby={ehCheia ? undefined : idTitulo}
+      aria-label={comTitulo ? undefined : titulo}
+      aria-labelledby={comTitulo ? idTitulo : undefined}
       onCancel={(e) => {
         if (travada) e.preventDefault();
       }}
@@ -82,10 +86,12 @@ export function Janela({
       className={
         ehCheia
           ? `janela-cheia ${cheia}`
-          : "cartao m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-lg overflow-y-auto overscroll-contain text-stone-900 backdrop:bg-black/50"
+          : cupom
+            ? "cupom fixed m-auto max-h-[calc(100dvh-1rem)] w-[calc(100%-1rem)] max-w-[30rem] flex-col overflow-visible bg-transparent text-stone-900 backdrop:bg-black/50 open:flex"
+            : "cartao m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-lg overflow-y-auto overscroll-contain text-stone-900 backdrop:bg-black/50"
       }
     >
-      {!ehCheia && (
+      {comTitulo && (
         <h2 id={idTitulo} className="mb-4 text-xl font-bold wrap-anywhere">
           {titulo}
         </h2>

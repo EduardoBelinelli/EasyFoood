@@ -1,10 +1,11 @@
 "use client";
 
-import { useTransition, type ReactNode } from "react";
+import { useTransition } from "react";
 import { Janela } from "@/componentes/janela";
-import { centavosParaTexto } from "@/lib/dinheiro";
 import { podeMudar } from "@/lib/etapas";
+import { dataEHora } from "@/lib/horario";
 import type { PedidoPainel } from "@/lib/pedidos-painel";
+import { ItensDoCupom, Linha, Situacao, Titulo, TRACEJADO, Valores } from "./cupom";
 
 type Props = {
   pedido: PedidoPainel;
@@ -26,46 +27,49 @@ export function DetalhesPedido({ pedido, erro, aoCancelar, aoFechar }: Props) {
       titulo={`Pedido nº ${pedido.numero}`}
       travada={salvando}
       aoFechar={aoFechar}
+      cupom
     >
-      <dl className="flex flex-col gap-3 wrap-anywhere">
+      {/* As mesmas partes do cartão, com cada tamanho de letra um degrau maior. */}
+      <div className="flex min-h-0 flex-col gap-1 overflow-y-auto overscroll-contain px-2 pb-3 -outline-offset-3 font-mono text-lg wrap-anywhere [&_.text-2xl]:text-3xl [&_.text-sm]:text-base [&_.text-xl]:text-2xl">
+        <h2 className="flex flex-col">
+          <Titulo numero={pedido.numero} />
+        </h2>
+        <Situacao pedido={pedido} />
+        <Linha rotulo="Pago em">{dataEHora(pedido.pago_em)}</Linha>
         <Linha rotulo="Cliente">{pedido.cliente_nome}</Linha>
         <Linha rotulo="Telefone">
+          {/* O "after" dá a altura do toque sem afastar as linhas. */}
           <a
             href={`tel:${pedido.cliente_telefone.replace(/[^\d+]/g, "")}`}
-            className="inline-flex min-h-11 items-center font-medium text-destaque underline"
+            className="relative font-medium text-destaque underline after:absolute after:inset-x-0 after:-inset-y-3"
           >
             {pedido.cliente_telefone}
           </a>
         </Linha>
-        {pedido.endereco_entrega && (
-          <Linha rotulo="Endereço">{pedido.endereco_entrega}</Linha>
-        )}
-        {pedido.entrega_referencia && (
-          <Linha rotulo="Ponto de referência">{pedido.entrega_referencia}</Linha>
-        )}
-        {pedido.observacao && (
-          <Linha rotulo="Observação do pedido">
-            <span className="rounded bg-amber-100 px-2 font-semibold text-amber-950">
-              {pedido.observacao}
-            </span>
-          </Linha>
-        )}
-        <Linha rotulo="Subtotal">
-          {centavosParaTexto(pedido.subtotal_centavos)}
+        <Linha rotulo="Tipo">
+          {pedido.tipo === "entrega" ? "Entrega" : "Retirada"}
         </Linha>
-        <Linha rotulo="Taxa de entrega">
-          {centavosParaTexto(pedido.taxa_entrega_centavos)}
-        </Linha>
-        <Linha rotulo="Total">
-          <strong>{centavosParaTexto(pedido.total_centavos)}</strong>
-        </Linha>
-      </dl>
-      {erro && (
-        <p role="alert" className="mt-4 text-red-700">
-          {erro}
-        </p>
-      )}
-      <div className="mt-4 flex flex-wrap gap-2">
+        {pedido.tipo === "entrega" && (
+          <>
+            <span className={TRACEJADO} />
+            <span>ENTREGAR EM</span>
+            <span className="text-xl font-bold">{pedido.endereco_entrega}</span>
+            {pedido.entrega_referencia && (
+              <span>Ponto de referência: {pedido.entrega_referencia}</span>
+            )}
+          </>
+        )}
+        <span className={TRACEJADO} />
+        <ItensDoCupom pedido={pedido} comUnidade />
+        <span className={TRACEJADO} />
+        <Valores pedido={pedido} />
+      </div>
+      <div className="mx-2 flex flex-wrap gap-2 border-t border-dashed border-stone-500 pt-3">
+        {erro && (
+          <p role="alert" className="w-full text-red-700">
+            {erro}
+          </p>
+        )}
         <button
           type="button"
           className="botao"
@@ -86,14 +90,5 @@ export function DetalhesPedido({ pedido, erro, aoCancelar, aoFechar }: Props) {
         )}
       </div>
     </Janela>
-  );
-}
-
-function Linha({ rotulo, children }: { rotulo: string; children: ReactNode }) {
-  return (
-    <div>
-      <dt className="text-sm text-stone-600">{rotulo}</dt>
-      <dd>{children}</dd>
-    </div>
   );
 }

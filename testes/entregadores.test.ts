@@ -311,7 +311,7 @@ describe("mensagens do WhatsApp", () => {
   it("entrega completa", () => {
     expect(mensagemDaEntrega(pedido, loja)).toBe(
       [
-        "Entrega do pedido nº 12",
+        "Nova corrida! Entrega do pedido nº 12",
         "Retirar em: X-Tudo, Av. Central, 1",
         "Cliente: Ana & João",
         "Telefone: (11) 91234-5678",
@@ -327,7 +327,7 @@ describe("mensagens do WhatsApp", () => {
     const vazio = { ...pedido, entrega_referencia: null, observacao: " " };
     expect(mensagemDaEntrega(vazio, { nome: "X-Tudo", endereco: "" })).toBe(
       [
-        "Entrega do pedido nº 12",
+        "Nova corrida! Entrega do pedido nº 12",
         "Retirar em: X-Tudo",
         "Cliente: Ana & João",
         "Telefone: (11) 91234-5678",

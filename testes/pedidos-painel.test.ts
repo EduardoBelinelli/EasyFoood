@@ -1,4 +1,4 @@
-import { createElement } from "react";
+import { createElement, type ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mudarEtapa } from "@/app/painel/pedidos/acoes";
@@ -480,7 +480,7 @@ describe("endereço de entrega no painel", () => {
     expect(cartao).toMatch(/>Tipo<\/span><span[^>]*>Entrega<\/span>/);
     expect(cartao).toMatch(/>Bairro<\/span><span[^>]*>Centro<\/span>/);
     expect(detalhes).toContain("Rua das Flores, 123, apto 4 - Centro");
-    expect(detalhes).toMatch(/Ponto de referência<\/dt><dd>perto da praça/);
+    expect(detalhes).toContain(">Ponto de referência: perto da praça<");
   });
 
   it("pedido antigo e retirada ficam como antes", () => {
@@ -490,7 +490,7 @@ describe("endereço de entrega no painel", () => {
     expect(detalhes).not.toContain("Ponto de referência");
     const retirada = telas({ ...antigo, tipo: "retirada", endereco_entrega: null });
     expect(retirada.cartao).toContain(">Retirada</span>");
-    expect(retirada.detalhes).not.toContain("Endereço");
+    expect(retirada.detalhes).not.toContain("ENTREGAR EM");
   });
 
   it("a busca do painel traz o bairro e a referência", async () => {
@@ -500,13 +500,16 @@ describe("endereço de entrega no painel", () => {
   });
 });
 
-describe("cartão com cara de cupom", () => {
+describe("cupom do pedido, no cartão e na janela", () => {
   const entrega = {
     numero: 12,
     status: "novo",
     tipo: "entrega",
     cliente_nome: "Ana",
+    cliente_telefone: "(11) 91234-5678",
+    endereco_entrega: "Rua das Flores, 123 - Centro",
     entrega_bairro: "Centro",
+    entrega_referencia: "perto da praça",
     observacao: "Troco para 100",
     // De propósito, não batem com a soma dos itens: a tela mostra o que está no banco.
     subtotal_centavos: 123_456,
@@ -527,20 +530,33 @@ describe("cartão com cara de cupom", () => {
     ],
   };
   /** As linhas do cupom, com "|" entre o rótulo e o valor. */
+  const linhasDe = (tela: ReactElement) =>
+    renderToStaticMarkup(tela)
+      .replace(/<\/span><span class="(text-right|shrink-0 whitespace-nowrap)">/g, "|")
+      .replace(/<\/?(span|button|div|li|dialog|h2|a|p)\b[^>]*>/g, "\n")
+      .replace(/\n+(?= )/g, "")
+      .replace(/\|\n+/g, "|")
+      .split("\n")
+      .filter(Boolean);
+  const pedido = (dados: object) => ({ ...entrega, ...dados }) as unknown as PedidoPainel;
   const linhas = (dados: object) =>
-    renderToStaticMarkup(
+    linhasDe(
       createElement(CartaoPedido, {
-        pedido: { ...entrega, ...dados } as unknown as PedidoPainel,
+        pedido: pedido(dados),
         agora: 5 * 60_000,
         aoAbrir: () => {},
         aoMudar: async () => {},
       }),
-    )
-      .replace(/<\/span><span class="(text-right|shrink-0 whitespace-nowrap)">/g, "|")
-      .replace(/<\/?(span|button|div|li)\b[^>]*>/g, "\n")
-      .replace(/\n+(?= )/g, "")
-      .split("\n")
-      .filter(Boolean);
+    );
+  const janela = (dados: object, erro = "") =>
+    linhasDe(
+      createElement(DetalhesPedido, {
+        pedido: pedido(dados),
+        erro,
+        aoCancelar: async () => {},
+        aoFechar: () => {},
+      }),
+    );
 
   it("entrega: dados, itens e valores na ordem do cupom", () => {
     expect(linhas({})).toEqual([
@@ -585,6 +601,79 @@ describe("cartão com cara de cupom", () => {
     ["retirada", "concluido", "Concluído"],
   ])("%s em %s termina com: %s", (tipo, status, fim) => {
     expect(linhas({ tipo, status }).at(-1)).toBe(fim);
+  });
+
+  it("janela de entrega: todos os dados, na ordem do cupom", () => {
+    expect(janela({ pago_em: "2026-12-26T01:30:00Z" })).toEqual([
+      "PEDIDO Nº 12",
+      "Pedido recebido",
+      "Pago em|25/12/2026, 22:30",
+      "Cliente|Ana",
+      "Telefone|(11) 91234-5678",
+      "Tipo|Entrega",
+      "ENTREGAR EM",
+      "Rua das Flores, 123 - Centro",
+      "Ponto de referência: perto da praça",
+      "Troco para 100",
+      "2× X-Salada|R$ 59,80",
+      "R$ 29,90 cada",
+      "Adicionais: Bacon, Ovo",
+      "sem cebola",
+      "Subtotal|R$ 1.234,56",
+      "Taxa de entrega|R$ 5,50",
+      "TOTAL|R$ 1.240,06",
+      "Fechar",
+      "Cancelar pedido",
+    ]);
+  });
+
+  it("janela de retirada, com uma unidade: sem endereço, taxa nem preço de cada", () => {
+    const [item] = entrega.pedido_itens;
+    const cupom = janela({
+      tipo: "retirada",
+      endereco_entrega: null,
+      entrega_bairro: null,
+      entrega_referencia: null,
+      taxa_entrega_centavos: 0,
+      pedido_itens: [{ ...item, quantidade: 1 }],
+    });
+    expect(cupom).toContain("Tipo|Retirada");
+    expect(cupom).toContain("1× X-Salada|R$ 29,90");
+    expect(cupom.join()).not.toMatch(/ENTREGAR EM|referência|Taxa de entrega|cada/);
+  });
+
+  it("janela de pedido antigo, sem bairro nem referência, com taxa zero", () => {
+    const cupom = janela({
+      endereco_entrega: "Rua A, 10, Centro",
+      entrega_bairro: null,
+      entrega_referencia: null,
+      taxa_entrega_centavos: 0,
+    });
+    expect(cupom[cupom.indexOf("ENTREGAR EM") + 1]).toBe("Rua A, 10, Centro");
+    expect(cupom).toContain("Taxa de entrega|R$ 0,00");
+    expect(cupom.join()).not.toContain("referência");
+  });
+
+  it.each([
+    ["entrega", "novo", "Pedido recebido", true],
+    ["entrega", "em_preparo", "Em preparo", true],
+    ["entrega", "pronto", "Pronto", true],
+    ["entrega", "saiu_para_entrega", "Saiu para entrega", true],
+    ["entrega", "concluido", "Entregue", false],
+    ["entrega", "cancelado", "Cancelado", false],
+    ["retirada", "pronto", "Pronto", true],
+    ["retirada", "concluido", "Concluído", false],
+  ])("janela de %s em %s: %s, dá para cancelar: %s", (tipo, status, texto, cancela) => {
+    const cupom = janela({ tipo, status });
+    expect(cupom[1]).toBe(texto);
+    expect(cupom).toContain("Fechar");
+    expect(cupom.includes("Cancelar pedido")).toBe(cancela);
+  });
+
+  it("janela mostra o erro", () => {
+    expect(janela({}, "Este pedido já foi atualizado.")).toContain(
+      "Este pedido já foi atualizado.",
+    );
   });
 });
 
