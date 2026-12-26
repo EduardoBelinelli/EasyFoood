@@ -123,19 +123,29 @@ describe("validarProduto", () => {
   });
 
   it("aceita os tamanhos máximos", () => {
-    const limite = { nome: "a".repeat(80), descricao: "a".repeat(300) };
+    const limite = { nome: "a".repeat(80), descricao: "a".repeat(600) };
     expect(validarProduto({ ...certo, ...limite }).ok).toBe(true);
   });
 
   it.each([
     ["nome", { nome: "  " }],
     ["nome", { nome: "a".repeat(81) }],
-    ["descricao", { descricao: "a".repeat(301) }],
+    ["descricao", { descricao: "a".repeat(601) }],
     ["categoriaId", { categoriaId: "" }],
     ["categoriaId", { categoriaId: "abc" }],
   ])("aponta erro em %s: %j", (campo, mudanca) => {
     const resultado = validarProduto({ ...certo, ...mudanca });
     expect(resultado.ok ? [] : Object.keys(resultado.erros)).toEqual([campo]);
+  });
+
+  it("a descrição vai até 600 letras", () => {
+    const comLetras = (n: number) =>
+      validarProduto({ ...certo, descricao: "a".repeat(n) });
+    expect(comLetras(600).ok).toBe(true);
+    expect(comLetras(601)).toEqual({
+      ok: false,
+      erros: { descricao: "Use no máximo 600 letras." },
+    });
   });
 
   it.each(["", "0", "0,00", "-5", "abc"])("recusa o preço %j", (preco) => {

@@ -15,6 +15,11 @@ export function regraDoGrupo({ minimo, maximo }: Pick<Grupo, "minimo" | "maximo"
   }`;
 }
 
+/** A mesma regra, para o cliente. */
+export function textoEscolha(maximo: number): string {
+  return maximo === 1 ? "Escolha 1 opção" : `Escolha até ${maximo} opções`;
+}
+
 /** Algum grupo obrigatório está sem nenhuma opção disponível: não dá para pedir. */
 export function faltaOpcao(grupos: GrupoCliente[]): boolean {
   return grupos.some(

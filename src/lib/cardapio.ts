@@ -117,7 +117,7 @@ export function validarProduto(
 
   if (!nome) erros.nome = "Escreva o nome do produto.";
   else if (nome.length > 80) erros.nome = "Use no máximo 80 letras.";
-  if (descricao.length > 300) erros.descricao = "Use no máximo 300 letras.";
+  if (descricao.length > 600) erros.descricao = "Use no máximo 600 letras.";
   if (!centavos) erros.preco = "Digite um preço válido, como 12,50.";
   if (!idValido(categoriaId)) erros.categoriaId = ERRO_ESCOLHER_CATEGORIA;
 

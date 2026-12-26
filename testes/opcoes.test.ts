@@ -7,6 +7,7 @@ import {
   grupoSemEscolha,
   menorPreco,
   regraDoGrupo,
+  textoEscolha,
   tocarOpcao,
   type GrupoCliente,
 } from "@/lib/opcoes";
@@ -35,6 +36,14 @@ it.each([
   [0, 3, "Opcional, até 3"],
 ])("regra de mínimo %i e máximo %i: %s", (minimo, maximo, texto) => {
   expect(regraDoGrupo({ minimo, maximo })).toBe(texto);
+});
+
+it.each([
+  [1, "Escolha 1 opção"],
+  [2, "Escolha até 2 opções"],
+  [20, "Escolha até 20 opções"],
+])("máximo %i, para o cliente: %s", (maximo, texto) => {
+  expect(textoEscolha(maximo)).toBe(texto);
 });
 
 describe("tocar numa opção", () => {
