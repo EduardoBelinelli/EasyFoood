@@ -2,6 +2,7 @@ import "server-only";
 import { isAuthRetryableFetchError, type User } from "@supabase/supabase-js";
 import { redirect } from "next/navigation";
 import { cache } from "react";
+import type { Cor } from "./aparencia";
 import { criarClienteServidor } from "./supabase/servidor";
 
 export type Loja = {
@@ -13,6 +14,9 @@ export type Loja = {
   aberta: boolean;
   aceita_entrega: boolean;
   pedido_minimo_centavos: number;
+  logo_caminho: string | null;
+  banner_caminho: string | null;
+  cor: Cor;
 };
 
 type Situacao =
@@ -57,7 +61,7 @@ export const buscarLoja = cache(async (): Promise<Loja | null> => {
   const { data, error } = await supabase
     .from("lojas")
     .select(
-      "id, nome, slug, telefone, endereco, aberta, aceita_entrega, pedido_minimo_centavos",
+      "id, nome, slug, telefone, endereco, aberta, aceita_entrega, pedido_minimo_centavos, logo_caminho, banner_caminho, cor",
     )
     .eq("dono_id", usuario.id)
     .maybeSingle<Loja>();

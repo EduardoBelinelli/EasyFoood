@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { buscarLoja, exigirLoja, exigirUsuario } from "@/lib/acesso";
+import { corValida, type Cor, type ImagemLoja } from "@/lib/aparencia";
 import {
   validarBairro,
   type DigitadoBairro,
@@ -13,6 +14,8 @@ import {
   type DigitadoLoja,
   type ErrosLoja,
 } from "@/lib/dados-loja";
+import { ERRO_ENVIAR_FOTO } from "@/lib/foto";
+import { apagarFoto, conferirFoto, enviarFoto } from "@/lib/guardar-foto";
 import { criarClienteServidor } from "@/lib/supabase/servidor";
 import type { Resultado } from "../cardapio/acoes";
 import { ERRO_SALVAR } from "./mensagens";
@@ -129,6 +132,64 @@ export async function excluirBairro(id: string): Promise<Resultado> {
     .eq("loja_id", loja.id);
   if (error) {
     console.error("Falha ao excluir o bairro:", error.code, error.message);
+    return FALHA;
+  }
+  revalidatePath("/painel/loja");
+  return { ok: true };
+}
+
+/** Troca o banner ou o logo. Com null, remove. */
+export async function salvarImagem(
+  qual: ImagemLoja,
+  foto: File | null,
+): Promise<Resultado> {
+  const loja = await exigirLoja();
+  if (qual !== "banner" && qual !== "logo") return FALHA;
+  const coluna = `${qual}_caminho` as const;
+  const antiga = loja[coluna];
+
+  const supabase = await criarClienteServidor();
+  let nova: string | null = null;
+  if (foto !== null) {
+    const conferida = await conferirFoto(foto);
+    if (!conferida.ok) return conferida;
+    // A imagem vai antes: se falhar, nada muda no banco.
+    nova = await enviarFoto(supabase, loja.id, conferida);
+    if (!nova) return { ok: false, erro: ERRO_ENVIAR_FOTO };
+  }
+
+  const { error } = await supabase
+    .from("lojas")
+    .update({ [coluna]: nova })
+    .eq("id", loja.id)
+    .select("id")
+    .single();
+  if (error) {
+    // Sem código, a resposta se perdeu e o banco pode ter gravado: melhor sobrar
+    // um arquivo do que a loja apontar para uma imagem apagada.
+    if (nova && error.code) await apagarFoto(supabase, nova);
+    console.error("Falha ao salvar a imagem:", error.code, error.message);
+    return FALHA;
+  }
+
+  if (antiga) await apagarFoto(supabase, antiga);
+  revalidatePath("/painel/loja");
+  return { ok: true };
+}
+
+export async function mudarCor(cor: Cor): Promise<Resultado> {
+  const loja = await exigirLoja();
+  if (!corValida(cor)) return FALHA;
+
+  const supabase = await criarClienteServidor();
+  const { error } = await supabase
+    .from("lojas")
+    .update({ cor })
+    .eq("id", loja.id)
+    .select("id")
+    .single();
+  if (error) {
+    console.error("Falha ao mudar a cor:", error.code, error.message);
     return FALHA;
   }
   revalidatePath("/painel/loja");

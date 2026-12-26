@@ -493,6 +493,9 @@ describe("campos devolvidos ao cliente", () => {
     slug: "x-tudo",
     telefone: "(11) 3333-4444",
     endereco: "endereço da loja",
+    logo_caminho: `${LOJA}/logo`,
+    banner_caminho: `${LOJA}/banner`,
+    cor: "azul",
     aberta: true,
     aceita_entrega: true,
     taxa_entrega_centavos: 999,
@@ -595,6 +598,11 @@ describe("campos devolvidos ao cliente", () => {
     expect(await buscarCardapio("x-tudo")).toEqual({
       nome: "X-Tudo",
       slug: "x-tudo",
+      telefone: "(11) 3333-4444",
+      endereco: "endereço da loja",
+      logo: `http://supabase.invalid/storage/v1/object/public/produtos/${LOJA}/logo`,
+      banner: `http://supabase.invalid/storage/v1/object/public/produtos/${LOJA}/banner`,
+      cor: "azul",
       aberta: true,
       aceitaEntrega: true,
       pedidoMinimoCentavos: 2000,
@@ -646,6 +654,16 @@ describe("campos devolvidos ao cliente", () => {
     expect(await buscarCardapio("x-tudo")).toMatchObject({
       aceitaEntrega: false,
       bairros: [],
+    });
+  });
+
+  it("sem imagens nem cor válida, devolve vazio e a cor padrão", async () => {
+    const sem = { logo_caminho: null, banner_caminho: null, cor: "dourado" };
+    respostas.lojas = { data: { ...loja, ...sem } };
+    expect(await buscarCardapio("x-tudo")).toMatchObject({
+      logo: null,
+      banner: null,
+      cor: "laranja",
     });
   });
 

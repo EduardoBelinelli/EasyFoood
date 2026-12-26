@@ -3,6 +3,11 @@
 @theme {
   /* Cor de destaque do sistema: para trocar, mude só esta linha. */
   --color-destaque: #c2410c;
+}
+
+/* "inline": calculadas onde são usadas. Assim, o cardápio de cada loja troca só a
+   --color-destaque, e estas duas mudam junto. */
+@theme inline {
   --color-destaque-forte: color-mix(in oklab, var(--color-destaque) 85%, black);
   --color-destaque-claro: color-mix(in oklab, var(--color-destaque) 10%, white);
 }

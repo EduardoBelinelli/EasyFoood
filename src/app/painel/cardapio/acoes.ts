@@ -15,13 +15,8 @@ import {
   type ErrosGrupo,
   type ErrosProduto,
 } from "@/lib/cardapio";
-import {
-  BUCKET_FOTOS,
-  ERRO_ENVIAR_FOTO,
-  ERRO_FORMATO_FOTO,
-  TAMANHO_MAXIMO_FOTO,
-  tipoDaFoto,
-} from "@/lib/foto";
+import { ERRO_ENVIAR_FOTO } from "@/lib/foto";
+import { apagarFoto, conferirFoto, enviarFoto } from "@/lib/guardar-foto";
 import { criarClienteServidor } from "@/lib/supabase/servidor";
 import { ERRO_SALVAR } from "../loja/mensagens";
 
@@ -33,7 +28,6 @@ export type ResultadoGrupo =
   | { ok: true }
   | { ok: false; erros: ErrosGrupo; geral?: string };
 
-type Supabase = Awaited<ReturnType<typeof criarClienteServidor>>;
 type ErroBanco = { code?: string; message: string };
 
 const FALHA: Resultado = { ok: false, erro: ERRO_SALVAR };
@@ -193,12 +187,8 @@ export async function salvarProduto(
   let fotoNova: string | null = null;
 
   if (foto) {
-    if (!(foto instanceof Blob) || foto.size > TAMANHO_MAXIMO_FOTO) {
-      return { ok: false, erros: { foto: ERRO_ENVIAR_FOTO } };
-    }
-    const bytes = new Uint8Array(await foto.arrayBuffer());
-    const tipo = tipoDaFoto(bytes);
-    if (!tipo) return { ok: false, erros: { foto: ERRO_FORMATO_FOTO } };
+    const conferida = await conferirFoto(foto);
+    if (!conferida.ok) return { ok: false, erros: { foto: conferida.erro } };
 
     if (id) {
       const { data, error } = await supabase
@@ -215,15 +205,8 @@ export async function salvarProduto(
     }
 
     // A foto vai antes: se falhar, nada muda no banco.
-    fotoNova = `${loja.id}/${crypto.randomUUID()}`;
-    const { error } = await supabase.storage
-      .from(BUCKET_FOTOS)
-      // O nome nunca se repete, então o navegador pode guardar por um ano.
-      .upload(fotoNova, bytes, { contentType: tipo, cacheControl: "31536000" });
-    if (error) {
-      registrar("enviar a foto", error);
-      return { ok: false, erros: { foto: ERRO_ENVIAR_FOTO } };
-    }
+    fotoNova = await enviarFoto(supabase, loja.id, conferida);
+    if (!fotoNova) return { ok: false, erros: { foto: ERRO_ENVIAR_FOTO } };
   }
 
   const { dados } = validacao;
@@ -361,10 +344,4 @@ export async function excluirProduto(id: string): Promise<Resultado> {
   }
   if (data?.foto_caminho) await apagarFoto(supabase, data.foto_caminho);
   return concluir();
-}
-
-/** Só depois de o banco confirmar. Se falhar, sobra um arquivo sem uso, e nada quebra. */
-async function apagarFoto(supabase: Supabase, caminho: string) {
-  const { error } = await supabase.storage.from(BUCKET_FOTOS).remove([caminho]);
-  if (error) registrar("apagar a foto", error);
 }

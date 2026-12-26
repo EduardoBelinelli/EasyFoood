@@ -1,12 +1,9 @@
-const LADO_MAXIMO = 1200;
-
 /**
- * Só no navegador. Devolve uma cópia em JPEG com no máximo 1200px no maior
- * lado. Dá erro se o arquivo não for uma imagem que o navegador saiba abrir.
+ * Só no navegador. Devolve uma cópia em JPEG, com o maior lado até o limite. Dá erro se o arquivo não for uma imagem que o navegador saiba abrir.
  */
-export async function reduzirFoto(arquivo: File): Promise<File> {
+export async function reduzirFoto(arquivo: File, ladoMaximo = 1200): Promise<File> {
   const imagem = await createImageBitmap(arquivo);
-  const escala = Math.min(1, LADO_MAXIMO / Math.max(imagem.width, imagem.height));
+  const escala = Math.min(1, ladoMaximo / Math.max(imagem.width, imagem.height));
   const tela = document.createElement("canvas");
   tela.width = Math.max(1, Math.round(imagem.width * escala));
   tela.height = Math.max(1, Math.round(imagem.height * escala));

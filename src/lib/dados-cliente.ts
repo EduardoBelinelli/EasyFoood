@@ -1,5 +1,6 @@
 import "server-only";
 import { cache } from "react";
+import { COR_PADRAO, corValida, type Cor } from "./aparencia";
 import { emOrdemAlfabetica, type Bairro, type BairroCliente } from "./bairros";
 import { idValido, type Grupo } from "./cardapio";
 import { enderecoFoto } from "./foto";
@@ -25,6 +26,11 @@ export type ProdutoCliente = {
 export type CardapioCliente = {
   nome: string;
   slug: string;
+  telefone: string;
+  endereco: string;
+  logo: string | null;
+  banner: string | null;
+  cor: Cor;
   aberta: boolean;
   /** Só com a entrega ligada e pelo menos um bairro ativo. */
   aceitaEntrega: boolean;
@@ -41,7 +47,9 @@ export const buscarCardapio = cache(
     const supabase = criarClienteSecreto();
     const { data: loja, error } = await supabase
       .from("lojas")
-      .select("id, nome, slug, aberta, aceita_entrega, pedido_minimo_centavos")
+      .select(
+        "id, nome, slug, telefone, endereco, logo_caminho, banner_caminho, cor, aberta, aceita_entrega, pedido_minimo_centavos",
+      )
       .eq("slug", slug)
       .maybeSingle();
     if (error) throw new Error(`Falha ao ler a loja: ${error.message}`);
@@ -111,6 +119,11 @@ export const buscarCardapio = cache(
     return {
       nome: loja.nome,
       slug: loja.slug,
+      telefone: loja.telefone,
+      endereco: loja.endereco,
+      logo: loja.logo_caminho && enderecoFoto(loja.logo_caminho),
+      banner: loja.banner_caminho && enderecoFoto(loja.banner_caminho),
+      cor: corValida(loja.cor) ? loja.cor : COR_PADRAO,
       aberta: loja.aberta,
       aceitaEntrega: atendidos.length > 0,
       pedidoMinimoCentavos: loja.pedido_minimo_centavos,

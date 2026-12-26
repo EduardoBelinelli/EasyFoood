@@ -1,25 +1,22 @@
 "use client";
 
-import { useMemo, useRef, useState } from "react";
-import { FotoProduto } from "@/componentes/foto-produto";
-import { resumoEntrega } from "@/lib/bairros";
+import { useMemo, useRef, useState, type CSSProperties } from "react";
+import { Janela } from "@/componentes/janela";
+import { CORES } from "@/lib/aparencia";
+import { filtrarCategorias } from "@/lib/busca";
 import { adicionarItem, MAXIMO_LINHAS, substituirItem } from "@/lib/carrinho";
 import type { CardapioCliente, ProdutoCliente } from "@/lib/dados-cliente";
 import { centavosParaTexto } from "@/lib/dinheiro";
-import { menorPreco } from "@/lib/opcoes";
 import { novaChaveEnvio, type DigitadoPedido } from "@/lib/pedido";
 import { Carrinho } from "./carrinho";
+import { CartaoProduto } from "./cartao-produto";
 import { DetalhesProduto } from "./detalhes-produto";
 import { Finalizar } from "./finalizar";
+import { TopoLoja } from "./topo-loja";
 import { useCarrinho } from "./usar-carrinho";
+import { useTelaLarga } from "./usar-tela-larga";
 
 const FECHADA = "Estamos fechados agora.";
-
-function precoNaLista({ preco_centavos, grupos }: ProdutoCliente): string {
-  const menor = menorPreco(preco_centavos, grupos);
-  const texto = centavosParaTexto(menor);
-  return menor > preco_centavos ? `A partir de ${texto}` : texto;
-}
 
 export function LojaCliente({ cardapio }: { cardapio: CardapioCliente }) {
   const { aberta, categorias } = cardapio;
@@ -47,6 +44,13 @@ export function LojaCliente({ cardapio }: { cardapio: CardapioCliente }) {
     referencia: "",
     observacao: "",
   });
+  const [busca, setBusca] = useState("");
+  const encontradas = useMemo(
+    () => filtrarCategorias(categorias, busca),
+    [categorias, busca],
+  );
+  const lista = useRef<HTMLDivElement>(null);
+  const telaLarga = useTelaLarga();
   const envio = useRef({ conteudo: "", chave: "" });
 
   function chaveDoEnvio(conteudo: string) {
@@ -56,106 +60,132 @@ export function LojaCliente({ cardapio }: { cardapio: CardapioCliente }) {
     return envio.current.chave;
   }
 
+  function procurar(texto: string) {
+    setBusca(texto);
+    // Quem procura com a lista já rolada vê os resultados desde o primeiro.
+    if (lista.current && lista.current.getBoundingClientRect().top < 0) {
+      lista.current.scrollIntoView();
+    }
+  }
+
   const fechar = () => setJanela(null);
+  // Com o carrinho ao lado, basta fechar a janela que estava aberta.
+  const voltarAoCarrinho = () => setJanela(telaLarga ? null : "carrinho");
+  const editar = (editando: number) =>
+    setJanela({ produto: carrinho.linhas[editando].produto, editando });
+  const finalizar = () => setJanela("finalizar");
   const temBarra = aberta && carrinho.quantidade > 0;
 
   return (
-    <div className={`mx-auto w-full max-w-2xl ${temBarra ? "pb-28" : "pb-8"}`}>
-      <header className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 p-4">
-        <h1 className="min-w-0 text-2xl font-bold wrap-anywhere">
-          {cardapio.nome}
-        </h1>
-        <p
-          className={`rounded-full px-3 py-1 text-sm font-semibold text-white ${
-            aberta ? "bg-green-700" : "bg-stone-600"
-          }`}
-        >
-          {aberta ? "Aberta" : "Fechada"}
-        </p>
-        {cardapio.aceitaEntrega && (
-          <div className="w-full text-stone-600">
-            <p>{resumoEntrega(cardapio.bairros)}</p>
-            {cardapio.pedidoMinimoCentavos > 0 && (
-              <p>
-                Pedido mínimo para entrega:{" "}
-                {centavosParaTexto(cardapio.pedidoMinimoCentavos)}
-              </p>
-            )}
-          </div>
-        )}
-      </header>
-      {!aberta && (
-        <p role="status" className="cartao mx-4 mb-4 font-medium">
-          {FECHADA}
-        </p>
-      )}
-
-      {categorias.length === 0 ? (
-        <main className="p-4">
-          <p className="cartao text-stone-600">
-            O cardápio ainda está sendo montado.
+    <div
+      // A cor da loja vale para tudo aqui dentro, inclusive as janelas.
+      style={{ "--color-destaque": CORES[cardapio.cor] } as CSSProperties}
+      className={`min-h-dvh bg-stone-100 lg:pb-8 ${temBarra ? "pb-28" : "pb-8"}`}
+    >
+      <TopoLoja cardapio={cardapio} />
+      <div className="mx-auto max-w-7xl px-4">
+        {!aberta && (
+          <p role="status" className="cartao mb-4 font-medium">
+            {FECHADA}
           </p>
-        </main>
-      ) : (
-        <>
-          <nav
-            aria-label="Categorias"
-            className="sticky top-0 z-10 flex gap-2 overflow-x-auto border-b border-stone-200 bg-stone-50 px-4 py-2"
-          >
-            {categorias.map(({ id, nome }) => (
-              <a
-                key={id}
-                href={`#categoria-${id}`}
-                className="flex min-h-11 max-w-60 shrink-0 items-center rounded-lg px-3 font-medium text-destaque hover:bg-destaque-claro"
-              >
-                <span className="truncate">{nome}</span>
-              </a>
-            ))}
-          </nav>
-          <main className="p-4">
-            {categorias.map(({ id, nome, produtos }) => (
-              <section
-                key={id}
-                id={`categoria-${id}`}
-                className="mb-6 scroll-mt-20"
-              >
-                <h2 className="text-lg font-bold wrap-anywhere">{nome}</h2>
-                <ul>
-                  {produtos.map((produto) => (
-                    <li key={produto.id} className="border-b border-stone-200">
+        )}
+
+        {categorias.length === 0 ? (
+          <main>
+            <p className="cartao text-stone-600">
+              O cardápio ainda está sendo montado.
+            </p>
+          </main>
+        ) : (
+          <div className="lg:grid lg:grid-cols-[minmax(0,1fr)_22rem] lg:gap-6">
+            <div ref={lista}>
+              {/* No celular, só as categorias ficam presas no alto. */}
+              <div className="contents md:sticky md:top-0 md:z-10 md:flex md:gap-4 md:border-b md:border-stone-200 md:bg-stone-100 md:py-2">
+                <input
+                  type="search"
+                  aria-label="Busque por um produto"
+                  placeholder="Busque por um produto"
+                  autoComplete="off"
+                  enterKeyHint="search"
+                  className="campo md:w-60 md:shrink-0"
+                  value={busca}
+                  onChange={(e) => procurar(e.target.value)}
+                />
+                {encontradas.length > 0 && (
+                  <nav
+                    aria-label="Categorias"
+                    className="sticky top-0 z-10 -mx-4 flex gap-2 overflow-x-auto border-b border-stone-200 bg-stone-100 px-4 py-2 md:static md:mx-0 md:min-w-0 md:border-b-0 md:p-0"
+                  >
+                    {encontradas.map(({ id, nome }) => (
+                      <a
+                        key={id}
+                        href={`#categoria-${id}`}
+                        className="flex min-h-11 max-w-60 shrink-0 items-center rounded-lg px-3 font-medium text-destaque hover:bg-destaque-claro"
+                      >
+                        <span className="truncate">{nome}</span>
+                      </a>
+                    ))}
+                  </nav>
+                )}
+              </div>
+              <main className="py-4">
+                <div role="status">
+                  {encontradas.length === 0 && (
+                    <div className="cartao flex flex-col items-start gap-2">
+                      <p className="wrap-anywhere">
+                        Nenhum produto encontrado para “{busca.trim()}”.
+                      </p>
                       <button
                         type="button"
-                        disabled={!produto.disponivel}
-                        onClick={() => setJanela({ produto })}
-                        className="flex w-full gap-3 py-3 text-left disabled:cursor-not-allowed disabled:opacity-60"
+                        className="botao"
+                        onClick={() => setBusca("")}
                       >
-                        <FotoProduto src={produto.foto} lado={88} />
-                        <span className="min-w-0 flex-1 wrap-anywhere">
-                          <span className="block font-medium">{produto.nome}</span>
-                          {produto.descricao && (
-                            <span className="line-clamp-2 text-sm text-stone-600">
-                              {produto.descricao}
-                            </span>
-                          )}
-                          <span className="block font-semibold">
-                            {precoNaLista(produto)}
-                          </span>
-                          {!produto.disponivel && (
-                            <span className="block font-semibold">Esgotado</span>
-                          )}
-                        </span>
+                        Limpar busca
                       </button>
-                    </li>
-                  ))}
-                </ul>
-              </section>
-            ))}
-          </main>
-        </>
-      )}
+                    </div>
+                  )}
+                </div>
+                {encontradas.map(({ id, nome, produtos }) => (
+                  <section
+                    key={id}
+                    id={`categoria-${id}`}
+                    className="mb-6 scroll-mt-20"
+                  >
+                    <h2 className="mb-2 text-lg font-bold wrap-anywhere">{nome}</h2>
+                    <ul className="grid gap-3 md:grid-cols-2 md:gap-4 xl:grid-cols-3">
+                      {produtos.map((produto) => (
+                        <li key={produto.id}>
+                          <CartaoProduto
+                            produto={produto}
+                            aoAbrir={() => setJanela({ produto })}
+                          />
+                        </li>
+                      ))}
+                    </ul>
+                  </section>
+                ))}
+              </main>
+            </div>
+            <aside
+              aria-labelledby="titulo-carrinho"
+              className="cartao sticky top-4 hidden max-h-[calc(100dvh-2rem)] self-start overflow-y-auto lg:block"
+            >
+              <h2 id="titulo-carrinho" className="mb-4 text-xl font-bold">
+                Seu carrinho
+              </h2>
+              <Carrinho
+                carrinho={carrinho}
+                impedimento={aberta ? null : FECHADA}
+                aoEditar={editar}
+                aoContinuar={finalizar}
+              />
+            </aside>
+          </div>
+        )}
+      </div>
 
       {temBarra && (
-        <div className="fixed inset-x-0 bottom-0 z-10 border-t border-stone-200 bg-white p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+        <div className="fixed inset-x-0 bottom-0 z-10 border-t border-stone-200 bg-white p-3 lg:hidden pb-[max(0.75rem,env(safe-area-inset-bottom))]">
           <button
             type="button"
             className="botao mx-auto flex w-full max-w-2xl"
@@ -168,15 +198,15 @@ export function LojaCliente({ cardapio }: { cardapio: CardapioCliente }) {
         </div>
       )}
 
-      {janela === "carrinho" && (
-        <Carrinho
-          carrinho={carrinho}
-          aoEditar={(editando) =>
-            setJanela({ produto: carrinho.linhas[editando].produto, editando })
-          }
-          aoContinuar={() => setJanela("finalizar")}
-          aoFechar={fechar}
-        />
+      {janela === "carrinho" && !telaLarga && (
+        <Janela titulo="Seu carrinho" travada={false} aoFechar={fechar}>
+          <Carrinho
+            carrinho={carrinho}
+            aoEditar={editar}
+            aoContinuar={finalizar}
+            aoFechar={fechar}
+          />
+        </Janela>
       )}
       {janela === "finalizar" && (
         <Finalizar
@@ -185,7 +215,7 @@ export function LojaCliente({ cardapio }: { cardapio: CardapioCliente }) {
           digitado={digitado}
           aoMudar={(parte) => setDigitado((antes) => ({ ...antes, ...parte }))}
           chaveDoEnvio={chaveDoEnvio}
-          aoVoltar={() => setJanela("carrinho")}
+          aoVoltar={voltarAoCarrinho}
         />
       )}
       {typeof janela === "object" && janela && (
@@ -212,12 +242,10 @@ export function LojaCliente({ cardapio }: { cardapio: CardapioCliente }) {
               carrinho.mudar(
                 substituirItem(carrinho.itens, janela.editando, item),
               );
-              setJanela("carrinho");
+              voltarAoCarrinho();
             }
           }}
-          aoFechar={
-            janela.editando === undefined ? fechar : () => setJanela("carrinho")
-          }
+          aoFechar={janela.editando === undefined ? fechar : voltarAoCarrinho}
         />
       )}
     </div>

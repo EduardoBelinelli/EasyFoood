@@ -1,10 +1,13 @@
 export const TAMANHO_MAXIMO_SLUG = 40;
 
+/** "João" vira "Joao". */
+export function semAcento(texto: string): string {
+  return texto.normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+}
+
 /** "Lanchonete do João" vira "lanchonete-do-joao". */
 export function nomeParaSlug(nome: string): string {
-  return nome
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
+  return semAcento(nome)
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "-")
     .slice(0, TAMANHO_MAXIMO_SLUG + 1)

@@ -171,6 +171,11 @@ describe("finalizar", () => {
     const cardapio: CardapioCliente = {
       nome: "X-Tudo",
       slug: "x-tudo",
+      telefone: "",
+      endereco: "",
+      logo: null,
+      banner: null,
+      cor: "laranja",
       aberta: true,
       aceitaEntrega: bairros.length > 0,
       pedidoMinimoCentavos: 2000,

@@ -3,6 +3,7 @@ import { buscarLoja } from "@/lib/acesso";
 import { emOrdemAlfabetica, type Bairro } from "@/lib/bairros";
 import { configSupabase } from "@/lib/supabase/config";
 import { criarClienteServidor } from "@/lib/supabase/servidor";
+import { Aparencia } from "./aparencia";
 import { BairrosEntrega } from "./bairros";
 import { FormularioLoja } from "./formulario-loja";
 
@@ -18,6 +19,7 @@ export default async function PaginaLoja() {
         {loja ? "Dados da loja" : "Crie sua loja"}
       </h1>
       <FormularioLoja loja={loja} />
+      {loja && <Aparencia loja={loja} />}
       {loja?.aceita_entrega && (
         <BairrosEntrega bairros={await buscarBairros(loja.id)} />
       )}
