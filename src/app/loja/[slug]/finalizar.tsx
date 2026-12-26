@@ -144,16 +144,23 @@ export function Finalizar({
                 (tipo === "retirada" || cardapio.aceitaEntrega) && (
                   <label
                     key={tipo}
-                    className="flex min-h-11 items-center gap-3 font-medium"
+                    className="flex min-h-11 items-center gap-3 py-1 font-medium"
                   >
                     <input
                       type="radio"
                       name="tipo"
-                      className="size-5 accent-destaque"
+                      className="size-5 shrink-0 accent-destaque"
                       checked={entrega === (tipo === "entrega")}
                       onChange={() => aoMudar({ tipo })}
                     />
-                    {texto}
+                    <span className="min-w-0 wrap-anywhere">
+                      {texto}
+                      {tipo === "retirada" && cardapio.endereco && (
+                        <span className="block text-sm font-normal text-stone-600">
+                          {cardapio.endereco}
+                        </span>
+                      )}
+                    </span>
                   </label>
                 ),
             )}

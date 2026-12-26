@@ -78,11 +78,7 @@ export function DetalhesProduto({
       titulo={produto.nome}
       travada={false}
       aoFechar={aoFechar}
-      cheia={
-        produto.foto
-          ? "md:min-h-[min(32rem,calc(var(--altura,100dvh)*0.9))] md:max-w-[900px] md:pl-[min(50%-2rem,450px)]"
-          : "md:max-w-lg"
-      }
+      cheia="md:max-w-[720px]"
     >
       <div className="flex shrink-0 items-center justify-between gap-3 border-b border-stone-200 py-1 pr-1 pl-4">
         <h2 className="font-semibold">Detalhes do produto</h2>
@@ -106,69 +102,77 @@ export function DetalhesProduto({
         </button>
       </div>
 
-      {/* Sem "relative" aqui: a partir de 768px, a foto se prende à janela, e não
-          a esta parte. Por isso ela fica parada ao lado enquanto o resto rola. */}
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
-        {produto.foto && (
-          // unoptimized: a foto já foi reduzida antes do envio.
-          <Image
-            unoptimized
-            src={produto.foto}
-            alt=""
-            width={1200}
-            height={1200}
-            loading="eager"
-            className="h-[40dvh] w-full bg-white object-contain md:absolute md:inset-y-0 md:left-0 md:h-full md:w-1/2 md:p-4"
-          />
-        )}
-        <div className="relative flex flex-col gap-4 p-4">
-          <h3 className="text-xl font-bold wrap-anywhere">{produto.nome}</h3>
+        {/* Com foto: no celular, a descrição desce para baixo da foto e do valor; a
+            partir de 768px, tudo fica ao lado da foto. */}
+        <div
+          className={`p-4 ${
+            produto.foto
+              ? "grid grid-cols-[40%_minmax(0,1fr)] grid-rows-[auto_1fr] gap-x-4 md:grid-cols-[280px_minmax(0,1fr)] md:grid-rows-[auto_auto_1fr]"
+              : ""
+          }`}
+        >
+          {produto.foto && (
+            // unoptimized: a foto já foi reduzida antes do envio.
+            <Image
+              unoptimized
+              src={produto.foto}
+              alt=""
+              width={1200}
+              height={1200}
+              loading="eager"
+              className="row-span-2 h-auto w-full self-start rounded-lg md:row-span-3"
+            />
+          )}
+          <h3 className="col-start-2 text-xl font-bold wrap-anywhere md:text-2xl">
+            {produto.nome}
+          </h3>
           {produto.descricao && (
-            <p className="wrap-anywhere whitespace-pre-line text-stone-600">
+            <p className="col-[1/-1] row-start-3 mt-3 wrap-anywhere whitespace-pre-line text-stone-600 md:col-[2] md:row-start-2">
               {produto.descricao}
             </p>
           )}
-          <p className="text-lg font-semibold">
+          <p className="col-start-2 row-start-2 mt-3 text-lg font-bold md:row-start-3">
             {centavosParaTexto(produto.preco_centavos)}
           </p>
-          {!impedimento && (
-            <>
-              {refazer && (
-                <p role="status" className="font-medium text-red-700">
-                  {REFAZER_ESCOLHAS}
-                </p>
-              )}
-              {grupos.length > 0 && (
-                <div ref={areaGrupos} className="flex flex-col gap-4">
-                  {grupos.map((grupo) => (
-                    <GrupoOpcoes
-                      key={grupo.id}
-                      grupo={grupo}
-                      escolhidas={escolhidas}
-                      faltando={faltando === grupo.id}
-                      aoTocar={(id) => {
-                        setEscolhidas((antes) => tocarOpcao(grupo, antes, id));
-                        if (faltando === grupo.id) setFaltando(null);
-                      }}
-                    />
-                  ))}
-                </div>
-              )}
-              <Campo rotulo="Alguma observação?">
-                {(props) => (
-                  <input
-                    {...props}
-                    autoComplete="off"
-                    placeholder="ex: sem cebola"
-                    maxLength={MAXIMO_OBSERVACAO}
-                    value={observacao}
-                    onChange={(e) => setObservacao(e.target.value)}
-                  />
-                )}
-              </Campo>
-            </>
-          )}
         </div>
+        {!impedimento && (
+          <div className="relative flex flex-col gap-4 border-t border-stone-200 p-4">
+            {refazer && (
+              <p role="status" className="font-medium text-red-700">
+                {REFAZER_ESCOLHAS}
+              </p>
+            )}
+            {grupos.length > 0 && (
+              <div ref={areaGrupos} className="flex flex-col gap-4">
+                {grupos.map((grupo) => (
+                  <GrupoOpcoes
+                    key={grupo.id}
+                    grupo={grupo}
+                    escolhidas={escolhidas}
+                    faltando={faltando === grupo.id}
+                    aoTocar={(id) => {
+                      setEscolhidas((antes) => tocarOpcao(grupo, antes, id));
+                      if (faltando === grupo.id) setFaltando(null);
+                    }}
+                  />
+                ))}
+              </div>
+            )}
+            <Campo rotulo="Alguma observação?">
+              {(props) => (
+                <input
+                  {...props}
+                  autoComplete="off"
+                  placeholder="ex: sem cebola"
+                  maxLength={MAXIMO_OBSERVACAO}
+                  value={observacao}
+                  onChange={(e) => setObservacao(e.target.value)}
+                />
+              )}
+            </Campo>
+          </div>
+        )}
       </div>
 
       <div className="flex shrink-0 items-center gap-2 border-t border-stone-200 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
