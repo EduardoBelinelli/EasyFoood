@@ -4,7 +4,13 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { LojaCliente } from "@/app/loja/[slug]/loja-cliente";
 import { mudarCor, salvarImagem } from "@/app/painel/loja/acoes";
 import { CORES } from "@/lib/aparencia";
-import { filtrarCategorias } from "@/lib/busca";
+import {
+  categoriaMarcada,
+  filtrarCardapio,
+  filtrarCategorias,
+  TODOS,
+  type Filtro,
+} from "@/lib/busca";
 import type { CardapioCliente, ProdutoCliente } from "@/lib/dados-cliente";
 
 const LOJA = "10000000-0000-4000-8000-000000000001";
@@ -247,6 +253,37 @@ describe("busca", () => {
   });
 });
 
+describe("filtro de categorias", () => {
+  // Nome repetido: só o id diferencia.
+  const cardapio = [
+    ...categorias,
+    { id: "3", nome: "Lanches", produtos: [produto("Misto")] },
+  ];
+  const ver = (filtro: Filtro) => ({
+    marcada: categoriaMarcada(cardapio, filtro),
+    ids: filtrarCardapio(cardapio, filtro).map(({ id }) => id),
+  });
+
+  it("Todos mostra o cardápio inteiro", () => {
+    expect(ver(TODOS)).toEqual({ marcada: null, ids: ["1", "2", "3"] });
+  });
+
+  it("uma categoria mostra só ela, com todos os produtos; trocar vale na hora", () => {
+    expect(ver({ categoria: "1" })).toEqual({ marcada: "1", ids: ["1"] });
+    expect(filtrarCardapio(cardapio, { categoria: "1" })[0]).toBe(cardapio[0]);
+    expect(ver({ categoria: "3" })).toEqual({ marcada: "3", ids: ["3"] });
+  });
+
+  it("a busca volta para Todos e procura no cardápio inteiro", () => {
+    expect(ver({ busca: "acai" })).toEqual({ marcada: null, ids: ["2"] });
+    expect(ver({ busca: "pizza" })).toEqual({ marcada: null, ids: [] });
+  });
+
+  it("categoria que saiu do cardápio volta para Todos", () => {
+    expect(ver({ categoria: "9" })).toEqual(ver(TODOS));
+  });
+});
+
 describe("cardápio na tela", () => {
   const tela = (mudanca: Partial<CardapioCliente> = {}) =>
     renderToStaticMarkup(
@@ -268,6 +305,22 @@ describe("cardápio na tela", () => {
         },
       }),
     );
+
+  it("abre em Todos, com um botão por categoria e nenhum link de rolagem", () => {
+    const html = tela();
+    const botoes = html.matchAll(
+      /<button type="button" aria-pressed="(\w+)"[^>]*><span[^>]*>([^<]*)</g,
+    );
+    expect([...botoes].map(([, marcado, nome]) => [nome, marcado])).toEqual([
+      ["Todos", "true"],
+      ["Lanches", "false"],
+      ["Bebidas", "false"],
+    ]);
+    expect(html).not.toContain("#categoria");
+    for (const texto of [">Lanches</h2>", ">Bebidas</h2>", "X-Salada", "Açaí"]) {
+      expect(html).toContain(texto);
+    }
+  });
 
   it("sem banner e sem logo, mostra a primeira letra e nenhuma imagem", () => {
     const html = tela();

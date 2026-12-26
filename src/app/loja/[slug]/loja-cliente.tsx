@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { Janela } from "@/componentes/janela";
 import { CORES } from "@/lib/aparencia";
-import { filtrarCategorias } from "@/lib/busca";
+import { categoriaMarcada, filtrarCardapio, TODOS, type Filtro } from "@/lib/busca";
 import { adicionarItem, MAXIMO_LINHAS, substituirItem } from "@/lib/carrinho";
 import type { CardapioCliente, ProdutoCliente } from "@/lib/dados-cliente";
 import { centavosParaTexto } from "@/lib/dinheiro";
@@ -54,12 +54,15 @@ export function LojaCliente({ cardapio, telefoneDaConta }: Props) {
     referencia: "",
     observacao: "",
   });
-  const [busca, setBusca] = useState("");
+  const [filtro, setFiltro] = useState(TODOS);
+  const busca = "busca" in filtro ? filtro.busca : "";
+  const marcada = categoriaMarcada(categorias, filtro);
   const encontradas = useMemo(
-    () => filtrarCategorias(categorias, busca),
-    [categorias, busca],
+    () => filtrarCardapio(categorias, filtro),
+    [categorias, filtro],
   );
   const lista = useRef<HTMLDivElement>(null);
+  const faixa = useRef<HTMLDivElement>(null);
   const telaLarga = useTelaLarga();
   const envio = useRef({ conteudo: "", chave: "" });
 
@@ -68,6 +71,15 @@ export function LojaCliente({ cardapio, telefoneDaConta }: Props) {
     codigosGuardados(slug); // apaga da lista os pedidos que venceram
   }, [slug]);
 
+  // Põe o botão marcado no meio da faixa, sem mexer na rolagem da página.
+  useEffect(() => {
+    const botao = faixa.current?.querySelector('[aria-pressed="true"]');
+    if (!faixa.current || !botao) return;
+    const area = faixa.current.getBoundingClientRect();
+    const alvo = botao.getBoundingClientRect();
+    faixa.current.scrollLeft += alvo.left - area.left - (area.width - alvo.width) / 2;
+  }, [filtro]);
+
   function chaveDoEnvio(conteudo: string) {
     if (envio.current.conteudo !== conteudo) {
       envio.current = { conteudo, chave: novaChaveEnvio() };
@@ -75,9 +87,9 @@ export function LojaCliente({ cardapio, telefoneDaConta }: Props) {
     return envio.current.chave;
   }
 
-  function procurar(texto: string) {
-    setBusca(texto);
-    // Quem procura com a lista já rolada vê os resultados desde o primeiro.
+  function filtrar(novo: Filtro) {
+    setFiltro(novo);
+    // Quem filtra com a lista já rolada vê os produtos desde o primeiro.
     if (lista.current && lista.current.getBoundingClientRect().top < 0) {
       lista.current.scrollIntoView();
     }
@@ -132,24 +144,30 @@ export function LojaCliente({ cardapio, telefoneDaConta }: Props) {
                   enterKeyHint="search"
                   className="campo md:w-60 md:shrink-0"
                   value={busca}
-                  onChange={(e) => procurar(e.target.value)}
+                  onChange={(e) => filtrar({ busca: e.target.value })}
                 />
-                {encontradas.length > 0 && (
-                  <nav
-                    aria-label="Categorias"
-                    className="sticky top-0 z-10 -mx-4 flex gap-2 overflow-x-auto border-b border-stone-200 bg-stone-100 px-4 py-2 md:static md:mx-0 md:min-w-0 md:border-b-0 md:p-0"
-                  >
-                    {encontradas.map(({ id, nome }) => (
-                      <a
-                        key={id}
-                        href={`#categoria-${id}`}
-                        className="flex min-h-11 max-w-60 shrink-0 items-center rounded-lg px-3 font-medium text-destaque hover:bg-destaque-claro"
-                      >
-                        <span className="truncate">{nome}</span>
-                      </a>
-                    ))}
-                  </nav>
-                )}
+                <div
+                  ref={faixa}
+                  role="group"
+                  aria-label="Categorias"
+                  className="sticky top-0 z-10 -mx-4 flex gap-2 overflow-x-auto border-b border-stone-200 bg-stone-100 px-4 py-2 md:static md:mx-0 md:min-w-0 md:border-b-0 md:p-0"
+                >
+                  {[{ id: null, nome: "Todos" }, ...categorias].map(({ id, nome }) => (
+                    <button
+                      key={id}
+                      type="button"
+                      aria-pressed={id === marcada}
+                      className={`flex min-h-11 max-w-60 shrink-0 items-center rounded-lg px-3 font-medium ${
+                        id === marcada
+                          ? "bg-destaque text-white"
+                          : "text-destaque hover:bg-destaque-claro"
+                      }`}
+                      onClick={() => filtrar(id === null ? TODOS : { categoria: id })}
+                    >
+                      <span className="truncate">{nome}</span>
+                    </button>
+                  ))}
+                </div>
               </div>
               <main className="py-4">
                 <div role="status">
@@ -161,7 +179,7 @@ export function LojaCliente({ cardapio, telefoneDaConta }: Props) {
                       <button
                         type="button"
                         className="botao"
-                        onClick={() => setBusca("")}
+                        onClick={() => filtrar(TODOS)}
                       >
                         Limpar busca
                       </button>
@@ -169,11 +187,7 @@ export function LojaCliente({ cardapio, telefoneDaConta }: Props) {
                   )}
                 </div>
                 {encontradas.map(({ id, nome, produtos }) => (
-                  <section
-                    key={id}
-                    id={`categoria-${id}`}
-                    className="mb-6 scroll-mt-20"
-                  >
+                  <section key={id} className="mb-6">
                     <h2 className="mb-2 text-lg font-bold wrap-anywhere">{nome}</h2>
                     <ul className="grid gap-3 md:grid-cols-2 md:gap-4 xl:grid-cols-3">
                       {produtos.map((produto) => (

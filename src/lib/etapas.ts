@@ -66,10 +66,17 @@ const TEXTOS: Record<Etapa, string> = {
   cancelado: "Pedido cancelado",
 };
 
-/** No banco, a última etapa é sempre "concluido": só o texto muda com o tipo. */
+/** Texto do painel. No banco, a última etapa é sempre "concluido": só ele muda com o tipo. */
 export function textoDaEtapa(tipo: TipoPedido, etapa: Etapa): string {
   return tipo === "entrega" && etapa === "concluido" ? "Entregue" : TEXTOS[etapa];
 }
+
+/** O cliente lê outros nomes em duas etapas; no banco, elas são as mesmas do painel. */
+const TEXTOS_DO_CLIENTE: Record<Etapa, string> = {
+  ...TEXTOS,
+  saiu_para_entrega: "A caminho",
+  concluido: "Entregue",
+};
 
 type PedidoDoCliente = { tipo: TipoPedido; status: Etapa; pagamento: string };
 
@@ -77,15 +84,15 @@ type PedidoDoCliente = { tipo: TipoPedido; status: Etapa; pagamento: string };
 export function etapasDoCliente(tipo: TipoPedido): { status: Etapa; texto: string }[] {
   return CAMINHOS[tipo].map((status) => ({
     status,
-    texto: textoDaEtapa(tipo, status),
+    texto: TEXTOS_DO_CLIENTE[status],
   }));
 }
 
 /** O mesmo texto da tela do pedido, para a lista em Meus pedidos. */
-export function situacaoDoPedido({ tipo, status, pagamento }: PedidoDoCliente): string {
+export function situacaoDoPedido({ status, pagamento }: PedidoDoCliente): string {
   return pagamento === "pendente" && status !== "cancelado"
     ? "Aguardando pagamento"
-    : textoDaEtapa(tipo, status);
+    : TEXTOS_DO_CLIENTE[status];
 }
 
 /** Posição em etapasDoCliente; -1 enquanto o pagamento está pendente. */

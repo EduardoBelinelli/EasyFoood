@@ -192,7 +192,7 @@ function SemConta({ slug }: { slug: string }) {
   );
 }
 
-function Lista({
+export function Lista({
   slug,
   pedidos,
   acao,
@@ -220,7 +220,9 @@ function Lista({
               <h2 className="text-lg font-bold">Pedido nº {pedido.numero}</h2>
               <p className="text-stone-600">{dataEHora(pedido.criadoEm)}</p>
             </div>
-            <p className="font-semibold">{situacaoDoPedido(pedido)}</p>
+            {pedido.status !== "concluido" && (
+              <p className="font-semibold">{situacaoDoPedido(pedido)}</p>
+            )}
             <ul className="flex flex-col gap-1">
               {pedido.itens.map((item, posicao) => (
                 <li key={posicao} className="wrap-anywhere">
@@ -234,12 +236,27 @@ function Lista({
               <span>{centavosParaTexto(pedido.totalCentavos)}</span>
             </p>
             <div className="flex flex-wrap gap-2">
-              <Link
-                href={`/pedido/${pedido.codigo}`}
-                className="botao-leve border border-stone-300"
-              >
-                Acompanhar
-              </Link>
+              {pedido.status === "concluido" ? (
+                <p className="mr-2 flex min-h-11 items-center gap-1 font-semibold text-green-800">
+                  <svg
+                    aria-hidden
+                    viewBox="0 0 20 20"
+                    className="size-5 fill-none stroke-current stroke-3"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  >
+                    <path d="m5 10.5 3.5 3.5 6.5-8" />
+                  </svg>
+                  {situacaoDoPedido(pedido)}
+                </p>
+              ) : (
+                <Link
+                  href={`/pedido/${pedido.codigo}`}
+                  className="botao-leve border border-stone-300"
+                >
+                  Acompanhar
+                </Link>
+              )}
               {acao?.(pedido.codigo)}
             </div>
           </li>

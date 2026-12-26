@@ -389,20 +389,20 @@ describe("tela do pedido", () => {
       "Pedido recebido",
       "Em preparo",
       "Pronto",
-      "Saiu para entrega",
+      "A caminho",
       "Entregue",
     ]);
     expect(passos.findIndex(({ atual }) => atual)).toBe(3);
     expect(andamento({ status: "concluido" })[4].atual).toBe(true);
   });
 
-  it("retirada não tem o passo novo e termina em Concluído", () => {
+  it("retirada não tem o passo novo e termina em Entregue", () => {
     const passos = andamento({ tipo: "retirada", status: "concluido" });
     expect(passos.map(({ texto }) => texto)).toEqual([
       "Pedido recebido",
       "Em preparo",
       "Pronto",
-      "Concluído",
+      "Entregue",
     ]);
     expect(passos[3].atual).toBe(true);
   });

@@ -7,7 +7,7 @@ import { Carrinho } from "@/app/loja/[slug]/carrinho";
 import { deixarParaAbrir } from "@/app/loja/[slug]/carrinho-repetido";
 import { LojaCliente } from "@/app/loja/[slug]/loja-cliente";
 import { GET } from "@/app/loja/[slug]/pedidos/dados/route";
-import { MeusPedidos } from "@/app/loja/[slug]/pedidos/meus-pedidos";
+import { Lista, MeusPedidos } from "@/app/loja/[slug]/pedidos/meus-pedidos";
 import PaginaMeusPedidos, { metadata } from "@/app/loja/[slug]/pedidos/page";
 import { Acompanhamento } from "@/app/pedido/[codigo]/acompanhamento";
 import { montarCarrinho, type ItemCarrinho } from "@/lib/carrinho";
@@ -499,13 +499,64 @@ describe("meus pedidos", () => {
     ["retirada", "novo", "pago", "Pedido recebido"],
     ["retirada", "em_preparo", "pago", "Em preparo"],
     ["retirada", "pronto", "pago", "Pronto"],
-    ["retirada", "concluido", "pago", "Concluído"],
-    ["entrega", "saiu_para_entrega", "pago", "Saiu para entrega"],
+    ["retirada", "concluido", "pago", "Entregue"],
+    ["entrega", "novo", "pendente", "Aguardando pagamento"],
+    ["entrega", "novo", "pago", "Pedido recebido"],
+    ["entrega", "em_preparo", "pago", "Em preparo"],
+    ["entrega", "pronto", "pago", "Pronto"],
+    ["entrega", "saiu_para_entrega", "pago", "A caminho"],
     ["entrega", "concluido", "pago", "Entregue"],
     ["retirada", "cancelado", "pendente", "Pedido cancelado"],
     ["retirada", "cancelado", "estornado", "Pedido cancelado"],
   ] as const)("situação de %s, %s e %s: %s", (tipo, status, pagamento, texto) => {
     expect(situacaoDoPedido({ tipo, status, pagamento })).toBe(texto);
+  });
+
+  // Com conta, a lista vem da página; sem conta, dos dados que o navegador busca.
+  const comConta = async () => {
+    await entrar("x-tudo", FONE, []);
+    banco.pedidos[0].cliente_id = contaDe("x-tudo");
+    return pagina();
+  };
+  const semConta = async () => {
+    const pedidos = JSON.parse((await consultar("x-tudo", codigo(1))).texto);
+    return renderToStaticMarkup(createElement(Lista, { slug: "x-tudo", pedidos }));
+  };
+  const LINK = `href="/pedido/${codigo(1)}"`;
+
+  it.each(["retirada", "entrega"])(
+    "%s concluída: Entregue uma vez só, sem Acompanhar",
+    async (tipo) => {
+      banco.pedidos = [pedido(1, { tipo, status: "concluido" })];
+      const [com, sem] = [await comConta(), await semConta()];
+      for (const html of [com, sem]) {
+        expect(html).toContain("Pedido nº 1<");
+        expect(html.match(/Entregue/g)).toHaveLength(1);
+        expect(html).toMatch(/<p class="[^"]*text-green-800[^"]*"><svg [^>]*>.*?<\/svg>Entregue<\/p>/);
+        expect(html).not.toContain("Acompanhar");
+        expect(html).not.toContain(LINK);
+      }
+      expect(com).toContain(">Pedir de novo<");
+      expect(sem).not.toContain("Pedir de novo");
+    },
+  );
+
+  it.each([
+    ["novo", "pendente", "Aguardando pagamento"],
+    ["novo", "pago", "Pedido recebido"],
+    ["em_preparo", "pago", "Em preparo"],
+    ["pronto", "pago", "Pronto"],
+    ["saiu_para_entrega", "pago", "A caminho"],
+    ["cancelado", "pendente", "Pedido cancelado"],
+    ["cancelado", "estornado", "Pedido cancelado"],
+  ])("%s e %s: %s, com Acompanhar", async (status, pagamento_status, texto) => {
+    banco.pedidos = [pedido(1, { tipo: "entrega", status, pagamento_status })];
+    for (const html of [await comConta(), await semConta()]) {
+      expect(html).toContain(`<p class="font-semibold">${texto}</p>`);
+      expect(html).toContain(LINK);
+      expect(html).toContain("Acompanhar");
+      expect(html).not.toContain("Entregue");
+    }
   });
 
   it("data e hora no horário de Brasília", () => {
