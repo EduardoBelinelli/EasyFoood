@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useState, type ReactNode } from "react";
 import { EscolhasItem } from "@/componentes/escolhas-item";
 import type { PedidoCliente } from "@/lib/dados-cliente";
@@ -56,7 +57,7 @@ export function Acompanhamento({ codigo, inicial, pagamento }: Props) {
   const etapaAtual = etapaDoCliente(pedido);
 
   return (
-    <main className="mx-auto flex w-full max-w-lg flex-col gap-4 p-4">
+    <main className="mx-auto flex w-full max-w-lg flex-col gap-4 p-4 pb-28">
       <header>
         <p className="text-stone-600 wrap-anywhere">{pedido.loja.nome}</p>
         <h1 className="text-2xl font-bold">Pedido nº {pedido.numero}</h1>
@@ -133,9 +134,6 @@ export function Acompanhamento({ codigo, inicial, pagamento }: Props) {
               <div className="min-w-0 wrap-anywhere">
                 {item.quantidade}× {item.nome}
                 <EscolhasItem escolhas={item.opcoes} />
-                {item.observacao && (
-                  <p className="text-sm text-stone-600">{item.observacao}</p>
-                )}
               </div>
               <span className="shrink-0">
                 {centavosParaTexto(item.precoCentavos * item.quantidade)}
@@ -154,6 +152,24 @@ export function Acompanhamento({ codigo, inicial, pagamento }: Props) {
           </li>
         </ul>
       </section>
+
+      <nav className="fixed inset-x-0 bottom-0 border-t border-stone-200 bg-white p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+        <div className="mx-auto flex max-w-lg justify-between gap-2">
+          <Link href={`/loja/${pedido.loja.slug}/pedidos`} className="botao-leve">
+            Meus pedidos
+          </Link>
+          <Link
+            href={`/loja/${pedido.loja.slug}`}
+            className={
+              pedido.pagamento === "pago"
+                ? "botao"
+                : "botao-leve border border-stone-300"
+            }
+          >
+            Voltar para a loja
+          </Link>
+        </div>
+      </nav>
     </main>
   );
 }

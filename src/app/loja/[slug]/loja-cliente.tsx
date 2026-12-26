@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { Janela } from "@/componentes/janela";
 import { CORES } from "@/lib/aparencia";
 import { filtrarCategorias } from "@/lib/busca";
@@ -8,7 +8,10 @@ import { adicionarItem, MAXIMO_LINHAS, substituirItem } from "@/lib/carrinho";
 import type { CardapioCliente, ProdutoCliente } from "@/lib/dados-cliente";
 import { centavosParaTexto } from "@/lib/dinheiro";
 import { novaChaveEnvio, type DigitadoPedido } from "@/lib/pedido";
+import { codigosGuardados } from "@/lib/pedidos-navegador";
+import { mostrarTelefone } from "@/lib/telefone";
 import { Carrinho } from "./carrinho";
+import { apagarRecado, recadoParaAbrir } from "./carrinho-repetido";
 import { CartaoProduto } from "./cartao-produto";
 import { DetalhesProduto } from "./detalhes-produto";
 import { Finalizar } from "./finalizar";
@@ -18,24 +21,31 @@ import { useTelaLarga } from "./usar-tela-larga";
 
 const FECHADA = "Estamos fechados agora.";
 
-export function LojaCliente({ cardapio }: { cardapio: CardapioCliente }) {
-  const { aberta, categorias } = cardapio;
+type Props = {
+  cardapio: CardapioCliente;
+  /** Só os números; vazio para quem não entrou. */
+  telefoneDaConta?: string;
+};
+
+export function LojaCliente({ cardapio, telefoneDaConta }: Props) {
+  const { slug, aberta, categorias } = cardapio;
   const produtos = useMemo(
     () => categorias.flatMap((categoria) => categoria.produtos),
     [categorias],
   );
-  const carrinho = useCarrinho(cardapio.slug, produtos);
+  const carrinho = useCarrinho(slug, produtos);
+  // Quem veio de "Pedir de novo" encontra o carrinho aberto.
+  const [fora] = useState(() => recadoParaAbrir(slug));
   const [janela, setJanela] = useState<
     | { produto: ProdutoCliente; editando?: number } // a posição no carrinho
     | "carrinho"
     | "finalizar"
     | null
-  >(null);
+  >(fora ? "carrinho" : null);
   // Ficam aqui, e não no formulário, para sobreviver a uma ida ao carrinho.
   const [digitado, setDigitado] = useState<DigitadoPedido>({
     nome: "",
-    telefone: "",
-    email: "",
+    telefone: mostrarTelefone(telefoneDaConta ?? ""),
     tipo: "retirada",
     bairroId: "",
     rua: "",
@@ -52,6 +62,11 @@ export function LojaCliente({ cardapio }: { cardapio: CardapioCliente }) {
   const lista = useRef<HTMLDivElement>(null);
   const telaLarga = useTelaLarga();
   const envio = useRef({ conteudo: "", chave: "" });
+
+  useEffect(() => {
+    apagarRecado(slug);
+    codigosGuardados(slug); // apaga da lista os pedidos que venceram
+  }, [slug]);
 
   function chaveDoEnvio(conteudo: string) {
     if (envio.current.conteudo !== conteudo) {
@@ -82,7 +97,13 @@ export function LojaCliente({ cardapio }: { cardapio: CardapioCliente }) {
       style={{ "--color-destaque": CORES[cardapio.cor] } as CSSProperties}
       className={`min-h-dvh bg-stone-100 lg:pb-8 ${temBarra ? "pb-28" : "pb-8"}`}
     >
-      <TopoLoja cardapio={cardapio} />
+      <TopoLoja
+        cardapio={cardapio}
+        temConta={Boolean(telefoneDaConta)}
+        aoEntrar={(telefone) =>
+          setDigitado((antes) => ({ ...antes, telefone: mostrarTelefone(telefone) }))
+        }
+      />
       <div className="mx-auto max-w-7xl px-4">
         {!aberta && (
           <p role="status" className="cartao mb-4 font-medium">
@@ -175,6 +196,7 @@ export function LojaCliente({ cardapio }: { cardapio: CardapioCliente }) {
               </h2>
               <Carrinho
                 carrinho={carrinho}
+                fora={fora}
                 impedimento={aberta ? null : FECHADA}
                 aoEditar={editar}
                 aoContinuar={finalizar}
@@ -202,6 +224,7 @@ export function LojaCliente({ cardapio }: { cardapio: CardapioCliente }) {
         <Janela titulo="Seu carrinho" travada={false} aoFechar={fechar}>
           <Carrinho
             carrinho={carrinho}
+            fora={fora}
             aoEditar={editar}
             aoContinuar={finalizar}
             aoFechar={fechar}

@@ -43,6 +43,12 @@ export const ETAPAS_CLIENTE: { status: Etapa; texto: string }[] = [
   { status: "concluido", texto: "Concluído" },
 ];
 
+/** O mesmo texto da tela do pedido, para a lista em Meus pedidos. */
+export function situacaoDoPedido(pedido: { status: Etapa; pagamento: string }): string {
+  if (pedido.status === "cancelado") return "Pedido cancelado";
+  return ETAPAS_CLIENTE[etapaDoCliente(pedido)]?.texto ?? "Aguardando pagamento";
+}
+
 /** Posição em ETAPAS_CLIENTE; -1 enquanto o pagamento está pendente. */
 export function etapaDoCliente(pedido: { status: Etapa; pagamento: string }): number {
   if (pedido.pagamento === "pendente") return -1;

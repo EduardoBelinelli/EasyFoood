@@ -1,5 +1,6 @@
 import { idValido } from "./cardapio";
 import { centavosParaTexto } from "./dinheiro";
+import { ERRO_TELEFONE } from "./telefone";
 
 export type TipoPedido = "retirada" | "entrega";
 
@@ -7,7 +8,6 @@ export type TipoPedido = "retirada" | "entrega";
 export type DigitadoPedido = {
   nome: string;
   telefone: string;
-  email: string;
   tipo: TipoPedido;
   bairroId: string;
   rua: string;
@@ -29,7 +29,6 @@ export type EnderecoEntrega = {
 export type DadosPedido = {
   nome: string;
   telefone: string;
-  email: string;
   tipo: TipoPedido;
   /** Null na retirada. */
   endereco: EnderecoEntrega | null;
@@ -49,7 +48,6 @@ export function validarPedido(
 
   const nome = texto(digitado?.nome);
   const telefone = texto(digitado?.telefone);
-  const email = texto(digitado?.email);
   const tipo = digitado?.tipo;
   const observacao = texto(digitado?.observacao);
   const erros: ErrosPedido = {};
@@ -59,11 +57,7 @@ export function validarPedido(
 
   const numeros = telefone.replace(/\D/g, "").length;
   if (!/^[\d\s()+-]+$/.test(telefone) || numeros < 10 || numeros > 13) {
-    erros.telefone = "Escreva o telefone com DDD, como (11) 91234-5678.";
-  }
-
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) {
-    erros.email = "Escreva um e-mail válido, como nome@exemplo.com.";
+    erros.telefone = ERRO_TELEFONE;
   }
 
   if (tipo !== "retirada" && tipo !== "entrega") {
@@ -91,7 +85,7 @@ export function validarPedido(
   if (observacao.length > 300) erros.observacao = "Use no máximo 300 letras.";
 
   if (!tipo || Object.keys(erros).length > 0) return { ok: false, erros };
-  return { ok: true, dados: { nome, telefone, email, tipo, endereco, observacao } };
+  return { ok: true, dados: { nome, telefone, tipo, endereco, observacao } };
 }
 
 /** Troca o código de recusa da função criar_pedido por um texto para o cliente. */

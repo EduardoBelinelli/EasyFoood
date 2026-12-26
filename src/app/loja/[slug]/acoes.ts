@@ -3,6 +3,7 @@
 import { refresh } from "next/cache";
 import { idValido } from "@/lib/cardapio";
 import { conferirItem, MAXIMO_LINHAS, type ItemCarrinho } from "@/lib/carrinho";
+import { idDaSessao } from "@/lib/conta-cliente";
 import {
   ERRO_ENVIAR,
   traduzirRecusa,
@@ -13,12 +14,14 @@ import {
 import { criarClienteSecreto } from "@/lib/supabase/secreta";
 
 export type ResultadoPedido =
-  | { ok: true; codigo: string }
+  /** naConta: o pedido ficou ligado à conta de quem entrou. */
+  | { ok: true; codigo: string; naConta: boolean }
   | { ok: false; erros?: ErrosPedido; geral?: string };
 
 /**
  * Preço, taxa e total são calculados no banco, pela função criar_pedido. O
- * totalVisto só serve para ela avisar se o cliente estava vendo outro valor.
+ * totalVisto só serve para ela avisar se o cliente estava vendo outro valor. A conta
+ * vem do cookie, e a função confere se ela é desta loja.
  */
 export async function enviarPedido(
   slug: string,
@@ -48,7 +51,7 @@ export async function enviarPedido(
     p_chave_envio: chaveEnvio,
     p_nome: dados.nome,
     p_telefone: dados.telefone,
-    p_email: dados.email,
+    p_cliente_id: await idDaSessao(slug),
     p_tipo: dados.tipo,
     p_endereco: dados.endereco,
     p_observacao: dados.observacao,
@@ -68,5 +71,5 @@ export async function enviarPedido(
     refresh(); // a tela recebe os preços novos junto com o aviso
     return { ok: false, geral: traduzirRecusa(data ?? {}) };
   }
-  return { ok: true, codigo: data.codigo };
+  return { ok: true, codigo: data.codigo, naConta: data.na_conta };
 }

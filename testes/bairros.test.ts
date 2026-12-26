@@ -185,7 +185,6 @@ describe("finalizar", () => {
     const digitado: DigitadoPedido = {
       nome: "",
       telefone: "",
-      email: "",
       tipo: "entrega",
       bairroId: "",
       rua: "Rua A",

@@ -167,14 +167,16 @@ export type PedidoCliente = {
     nome: string;
     quantidade: number;
     precoCentavos: number;
-    observacao: string;
     opcoes: Escolha[];
   }[];
   /** O telefone só vai quando a tela pede para falar com a loja. */
-  loja: { nome: string; telefone: string | null };
+  loja: { nome: string; slug: string; telefone: string | null };
 };
 
-/** Null se o código não existe. Não devolve nenhum dado pessoal do cliente. */
+/**
+ * Null se o código não existe. Não devolve nenhum dado pessoal do cliente, nem as
+ * observações: quem entra com o telefone de outra pessoa também chega aqui.
+ */
 export async function buscarPedido(codigo: string): Promise<PedidoCliente | null> {
   if (!idValido(codigo)) return null;
   const supabase = criarClienteSecreto();
@@ -191,13 +193,13 @@ export async function buscarPedido(codigo: string): Promise<PedidoCliente | null
   const [itens, loja] = await Promise.all([
     supabase
       .from("pedido_itens")
-      .select("nome, quantidade, preco_unitario_centavos, observacao, opcoes")
+      .select("nome, quantidade, preco_unitario_centavos, opcoes")
       .eq("pedido_id", pedido.id)
       .order("nome")
       .order("id"),
     supabase
       .from("lojas")
-      .select("nome, telefone")
+      .select("nome, slug, telefone")
       .eq("id", pedido.loja_id)
       .single(),
   ]);
@@ -215,11 +217,11 @@ export async function buscarPedido(codigo: string): Promise<PedidoCliente | null
       nome: item.nome,
       quantidade: item.quantidade,
       precoCentavos: item.preco_unitario_centavos,
-      observacao: item.observacao,
       opcoes: (item.opcoes as Escolha[]).map(({ grupo, nome }) => ({ grupo, nome })),
     })),
     loja: {
       nome: loja.data?.nome,
+      slug: loja.data?.slug,
       telefone: pedido.status === "cancelado" ? loja.data?.telefone : null,
     },
   };

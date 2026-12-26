@@ -315,7 +315,7 @@ describe("andamento na tela do cliente", () => {
     taxaEntregaCentavos: 0,
     totalCentavos: 1000,
     itens: [],
-    loja: { nome: "X-Tudo", telefone: null },
+    loja: { nome: "X-Tudo", slug: "x-tudo", telefone: null },
   });
   const tela = (inicial: PedidoCliente) =>
     renderToStaticMarkup(
@@ -392,7 +392,7 @@ describe("escolhas de cada item", () => {
       taxaEntregaCentavos: 0,
       totalCentavos: 1000,
       itens: [{ ...item, opcoes }, { ...item, nome: "Antigo", opcoes: [] }],
-      loja: { nome: "X-Tudo", telefone: null },
+      loja: { nome: "X-Tudo", slug: "x-tudo", telefone: null },
     };
     const html = renderToStaticMarkup(
       createElement(Acompanhamento, { codigo: PEDIDO, inicial, pagamento: null }),

@@ -53,6 +53,7 @@ const { comandos, respostas, rpc, supabase } = vi.hoisted(() => {
 });
 vi.mock("@/lib/supabase/secreta", () => ({ criarClienteSecreto: () => supabase }));
 vi.mock("next/cache", () => ({ refresh: vi.fn() }));
+vi.mock("next/headers", () => ({ cookies: async () => new Map() }));
 
 const item = (mudanca: Partial<ItemCarrinho> = {}): ItemCarrinho => ({
   produtoId: PRODUTO,
@@ -64,7 +65,6 @@ const item = (mudanca: Partial<ItemCarrinho> = {}): ItemCarrinho => ({
 const digitado = {
   nome: " Ana ",
   telefone: "(11) 91234-5678",
-  email: "ana@exemplo.com",
   tipo: "retirada" as const,
   bairroId: "",
   rua: "",
@@ -244,8 +244,6 @@ describe("validarPedido", () => {
   it.each([
     ["nome", { nome: " " }],
     ["telefone", { telefone: "1234-5678" }],
-    ["email", { email: "" }],
-    ["email", { email: "ana@exemplo" }],
     ["tipo", { tipo: "drone" }],
     ["bairroId", { ...entrega, bairroId: "" }],
     ["bairroId", { ...entrega, bairroId: "Centro" }],
@@ -294,7 +292,7 @@ describe("validarPedido", () => {
 
   it("não quebra com dados de tipo errado", () => {
     expect(validarPedido(null).ok).toBe(false);
-    expect(validarPedido({ nome: 5, email: {} } as never).ok).toBe(false);
+    expect(validarPedido({ nome: 5, telefone: {} } as never).ok).toBe(false);
     expect(validarPedido({ ...entrega, rua: 5, bairroId: {} } as never).ok).toBe(false);
   });
 });
@@ -361,7 +359,7 @@ describe("enviarPedido", () => {
       p_chave_envio: CHAVE,
       p_nome: "Ana",
       p_telefone: "(11) 91234-5678",
-      p_email: "ana@exemplo.com",
+      p_cliente_id: null,
       p_tipo: "retirada",
       p_endereco: null,
       p_observacao: "",
@@ -544,11 +542,10 @@ describe("campos devolvidos ao cliente", () => {
         nome: "X-Burger",
         quantidade: 1,
         precoCentavos: 1290,
-        observacao: "sem sal",
         opcoes: [{ grupo: "Adicionais", nome: "Bacon" }],
       },
     ],
-    loja: { nome: "X-Tudo", telefone: null },
+    loja: { nome: "X-Tudo", slug: "x-tudo", telefone: null },
   };
 
   it("cardápio: só o que a tela usa, sem categoria vazia", async () => {

@@ -9,11 +9,14 @@ import {
 } from "@/lib/carrinho";
 import { centavosParaTexto } from "@/lib/dinheiro";
 import { traduzirRecusa } from "@/lib/pedido";
+import { avisoFora } from "@/lib/pedir-de-novo";
 import { Quantidade } from "./quantidade";
 import type { useCarrinho } from "./usar-carrinho";
 
 type Props = {
   carrinho: ReturnType<typeof useCarrinho>;
+  /** Produtos de "Pedir de novo" que saíram do cardápio. */
+  fora?: string[];
   /** Por que não dá para continuar agora, se for o caso. */
   impedimento?: string | null;
   aoEditar: (posicao: number) => void;
@@ -25,6 +28,7 @@ type Props = {
 /** O conteúdo do carrinho, igual na janela e ao lado dos produtos. */
 export function Carrinho({
   carrinho,
+  fora = [],
   impedimento,
   aoEditar,
   aoContinuar,
@@ -40,6 +44,13 @@ export function Carrinho({
 
   return (
     <div className="flex flex-col gap-4">
+      {fora.length > 0 && (
+        <div role="status" className="font-medium text-red-700 wrap-anywhere">
+          {fora.map((nome) => (
+            <p key={nome}>{avisoFora(nome)}</p>
+          ))}
+        </div>
+      )}
       {linhas.length === 0 && <p>Seu carrinho está vazio.</p>}
       <ul className="flex flex-col gap-4">
         {linhas.map(({ item, produto, escolhas, preco, refazer }, posicao) => (

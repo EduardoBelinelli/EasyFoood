@@ -1,19 +1,29 @@
 "use client";
 
 import Image from "next/image";
+import Link from "next/link";
 import { useState } from "react";
 import { Janela } from "@/componentes/janela";
 import { resumoEntrega, textoTaxa } from "@/lib/bairros";
 import type { CardapioCliente } from "@/lib/dados-cliente";
 import { centavosParaTexto } from "@/lib/dinheiro";
+import { Entrar } from "./entrar";
 
 const LOGO =
   "relative size-20 rounded-2xl border-4 border-white shadow-sm md:size-32";
 
-/** Banner, logo e dados da loja. */
-export function TopoLoja({ cardapio }: { cardapio: CardapioCliente }) {
+type Props = {
+  cardapio: CardapioCliente;
+  temConta: boolean;
+  /** Recebe o telefone, só com os números. */
+  aoEntrar: (telefone: string) => void;
+};
+
+/** Banner, logo e dados da loja, com a entrada para a conta e os pedidos. */
+export function TopoLoja({ cardapio, temConta, aoEntrar }: Props) {
   const { nome, banner, logo, aberta, endereco, telefone, bairros } = cardapio;
   const [mostrarInfo, setMostrarInfo] = useState(false);
+  const [entrando, setEntrando] = useState(false);
   const temInfo = Boolean(endereco || telefone || cardapio.aceitaEntrega);
 
   return (
@@ -40,25 +50,44 @@ export function TopoLoja({ cardapio }: { cardapio: CardapioCliente }) {
       )}
 
       <div className="mx-auto max-w-7xl px-4 pb-4">
-        <div className={`-mt-10 mb-2 md:-mt-16 ${banner ? "ml-4 md:ml-8" : ""}`}>
-          {logo ? (
-            <Image
-              unoptimized
-              src={logo}
-              alt=""
-              width={256}
-              height={256}
-              loading="eager"
-              className={`${LOGO} bg-white object-cover`}
-            />
-          ) : (
-            <div
-              aria-hidden
-              className={`${LOGO} flex items-center justify-center bg-destaque text-4xl font-bold text-white md:text-6xl`}
+        <div className="mb-2 flex items-start justify-between gap-2">
+          <div className={`-mt-10 md:-mt-16 ${banner ? "ml-4 md:ml-8" : ""}`}>
+            {logo ? (
+              <Image
+                unoptimized
+                src={logo}
+                alt=""
+                width={256}
+                height={256}
+                loading="eager"
+                className={`${LOGO} bg-white object-cover`}
+              />
+            ) : (
+              <div
+                aria-hidden
+                className={`${LOGO} flex items-center justify-center bg-destaque text-4xl font-bold text-white md:text-6xl`}
+              >
+                {[...nome][0]?.toLocaleUpperCase("pt-BR")}
+              </div>
+            )}
+          </div>
+          <div className="flex pt-1">
+            <Link
+              href={`/loja/${cardapio.slug}/pedidos`}
+              className="botao-leve text-destaque"
             >
-              {[...nome][0]?.toLocaleUpperCase("pt-BR")}
-            </div>
-          )}
+              Meus pedidos
+            </Link>
+            {!temConta && (
+              <button
+                type="button"
+                className="botao-leve text-destaque"
+                onClick={() => setEntrando(true)}
+              >
+                Entrar
+              </button>
+            )}
+          </div>
         </div>
         <h1 className="text-2xl font-bold wrap-anywhere md:text-3xl">{nome}</h1>
         <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1">
@@ -95,6 +124,13 @@ export function TopoLoja({ cardapio }: { cardapio: CardapioCliente }) {
         )}
       </div>
 
+      {entrando && (
+        <Entrar
+          slug={cardapio.slug}
+          aoEntrar={aoEntrar}
+          aoFechar={() => setEntrando(false)}
+        />
+      )}
       {mostrarInfo && (
         <Janela
           titulo="Mais informações"

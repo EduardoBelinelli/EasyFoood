@@ -18,6 +18,7 @@ import {
   type DigitadoPedido,
   type ErrosPedido,
 } from "@/lib/pedido";
+import { guardarPedido } from "@/lib/pedidos-navegador";
 import { enviarPedido } from "./acoes";
 import type { useCarrinho } from "./usar-carrinho";
 
@@ -77,6 +78,7 @@ export function Finalizar({
         );
         if (resposta.ok) {
           setEnviado(true);
+          if (!resposta.naConta) guardarPedido(cardapio.slug, resposta.codigo);
           carrinho.mudar([]);
           router.push(`/pedido/${resposta.codigo}`);
         } else {
@@ -102,24 +104,15 @@ export function Finalizar({
     nome: Exclude<keyof DigitadoPedido, "tipo" | "bairroId">,
     rotulo: string,
     extras: InputHTMLAttributes<HTMLInputElement>,
-    ajuda?: string,
   ) => (
     <Campo rotulo={rotulo} erro={erros[nome]}>
       {(props) => (
-        <>
-          <input
-            {...props}
-            {...extras}
-            aria-describedby={`${props.id}-ajuda ${props["aria-describedby"]}`}
-            value={digitado[nome]}
-            onChange={(e) => aoMudar({ [nome]: e.target.value })}
-          />
-          {ajuda && (
-            <p id={`${props.id}-ajuda`} className="text-sm text-stone-600">
-              {ajuda}
-            </p>
-          )}
-        </>
+        <input
+          {...props}
+          {...extras}
+          value={digitado[nome]}
+          onChange={(e) => aoMudar({ [nome]: e.target.value })}
+        />
       )}
     </Campo>
   );
@@ -140,12 +133,6 @@ export function Finalizar({
             autoComplete: "tel",
             placeholder: "(11) 91234-5678",
           })}
-          {campo(
-            "email",
-            "E-mail",
-            { type: "email", autoComplete: "email" },
-            "Usado só para o pagamento.",
-          )}
           <div role="radiogroup" aria-label="Como receber">
             {(
               [

@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { AvisoSupabase } from "@/componentes/aviso-supabase";
+import { buscarConta } from "@/lib/conta-cliente";
 import { buscarCardapio } from "@/lib/dados-cliente";
 import { temChaveSecreta } from "@/lib/supabase/secreta";
 import { LojaCliente } from "./loja-cliente";
@@ -19,7 +20,11 @@ export default async function PaginaLojaCliente({
   params,
 }: PageProps<"/loja/[slug]">) {
   if (!temChaveSecreta()) return <AvisoSupabase />;
-  const cardapio = await buscarCardapio((await params).slug);
+  const { slug } = await params;
+  const [cardapio, conta] = await Promise.all([
+    buscarCardapio(slug),
+    buscarConta(slug),
+  ]);
   if (!cardapio) notFound();
-  return <LojaCliente cardapio={cardapio} />;
+  return <LojaCliente cardapio={cardapio} telefoneDaConta={conta?.telefone} />;
 }
