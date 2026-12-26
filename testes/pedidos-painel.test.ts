@@ -374,10 +374,19 @@ describe("escolhas de cada item", () => {
           tipo: "retirada",
           cliente_nome: "Ana",
           observacao,
+          subtotal_centavos: 1000,
+          taxa_entrega_centavos: 0,
           total_centavos: 1000,
           pago_em: new Date(0).toISOString(),
           pedido_itens: [
-            { nome: "X-Burger", quantidade: 1, observacao: "", opcoes: [], ...item },
+            {
+              nome: "X-Burger",
+              quantidade: 1,
+              preco_unitario_centavos: 1000,
+              observacao: "",
+              opcoes: [],
+              ...item,
+            },
           ],
         } as unknown as PedidoPainel,
         agora: 0,
@@ -421,10 +430,12 @@ describe("escolhas de cada item", () => {
     expect(html).toContain("1× Antigo</div>");
   });
 
-  it("a busca do painel traz as opções", async () => {
+  it("a busca do painel traz as opções e o preço de cada item", async () => {
     await GET();
     const [, campos] = comandos.find(([comando]) => comando === "select") ?? [];
-    expect(campos).toContain("pedido_itens(nome, quantidade, observacao, opcoes)");
+    expect(campos).toContain(
+      "pedido_itens(nome, quantidade, preco_unitario_centavos, observacao, opcoes)",
+    );
   });
 });
 
@@ -439,6 +450,9 @@ describe("endereço de entrega no painel", () => {
     entrega_bairro: "Centro",
     entrega_referencia: "perto da praça",
     observacao: "",
+    subtotal_centavos: 1000,
+    taxa_entrega_centavos: 500,
+    total_centavos: 1500,
     pago_em: new Date(0).toISOString(),
     pedido_itens: [],
   };
@@ -463,7 +477,8 @@ describe("endereço de entrega no painel", () => {
 
   it("cartão mostra o bairro; detalhes, o endereço e a referência", () => {
     const { cartao, detalhes } = telas(base);
-    expect(cartao).toContain("Entrega • Centro</span>");
+    expect(cartao).toMatch(/>Tipo<\/span><span[^>]*>Entrega<\/span>/);
+    expect(cartao).toMatch(/>Bairro<\/span><span[^>]*>Centro<\/span>/);
     expect(detalhes).toContain("Rua das Flores, 123, apto 4 - Centro");
     expect(detalhes).toMatch(/Ponto de referência<\/dt><dd>perto da praça/);
   });
@@ -482,6 +497,94 @@ describe("endereço de entrega no painel", () => {
     await GET();
     const [, campos] = comandos.find(([comando]) => comando === "select") ?? [];
     expect(campos).toContain("endereco_entrega, entrega_bairro, entrega_referencia,");
+  });
+});
+
+describe("cartão com cara de cupom", () => {
+  const entrega = {
+    numero: 12,
+    status: "novo",
+    tipo: "entrega",
+    cliente_nome: "Ana",
+    entrega_bairro: "Centro",
+    observacao: "Troco para 100",
+    // De propósito, não batem com a soma dos itens: a tela mostra o que está no banco.
+    subtotal_centavos: 123_456,
+    taxa_entrega_centavos: 550,
+    total_centavos: 124_006,
+    pago_em: new Date(0).toISOString(),
+    pedido_itens: [
+      {
+        nome: "X-Salada",
+        quantidade: 2,
+        preco_unitario_centavos: 2990, // já com os adicionais
+        observacao: "sem cebola",
+        opcoes: [
+          { grupo: "Adicionais", nome: "Bacon", preco_centavos: 400 },
+          { grupo: "Adicionais", nome: "Ovo", preco_centavos: 300 },
+        ],
+      },
+    ],
+  };
+  /** As linhas do cupom, com "|" entre o rótulo e o valor. */
+  const linhas = (dados: object) =>
+    renderToStaticMarkup(
+      createElement(CartaoPedido, {
+        pedido: { ...entrega, ...dados } as unknown as PedidoPainel,
+        agora: 5 * 60_000,
+        aoAbrir: () => {},
+        aoMudar: async () => {},
+      }),
+    )
+      .replace(/<\/span><span class="(text-right|shrink-0 whitespace-nowrap)">/g, "|")
+      .replace(/<\/?(span|button|div|li)\b[^>]*>/g, "\n")
+      .replace(/\n+(?= )/g, "")
+      .split("\n")
+      .filter(Boolean);
+
+  it("entrega: dados, itens e valores na ordem do cupom", () => {
+    expect(linhas({})).toEqual([
+      "PEDIDO Nº 12",
+      "Cliente|Ana",
+      "Tipo|Entrega",
+      "Bairro|Centro",
+      "Pago|há 5 min",
+      "Troco para 100",
+      "2× X-Salada|R$ 59,80",
+      "Adicionais: Bacon, Ovo",
+      "sem cebola",
+      "Subtotal|R$ 1.234,56",
+      "Taxa de entrega|R$ 5,50",
+      "TOTAL|R$ 1.240,06",
+      "Começar preparo",
+    ]);
+  });
+
+  it("retirada: sem bairro e sem taxa de entrega", () => {
+    const cupom = linhas({
+      tipo: "retirada",
+      entrega_bairro: null,
+      taxa_entrega_centavos: 0,
+      total_centavos: 123_456,
+    });
+    expect(cupom).toContain("Tipo|Retirada");
+    expect(cupom).toContain("TOTAL|R$ 1.234,56");
+    expect(cupom.join()).not.toMatch(/Bairro|Taxa de entrega/);
+  });
+
+  it.each([
+    ["entrega", "novo", "Começar preparo"],
+    ["entrega", "em_preparo", "Marcar como pronto"],
+    ["entrega", "pronto", "Saiu para entrega"],
+    ["entrega", "saiu_para_entrega", "Marcar como entregue"],
+    ["entrega", "concluido", "Entregue"],
+    ["entrega", "cancelado", "Cancelado"],
+    ["retirada", "novo", "Começar preparo"],
+    ["retirada", "em_preparo", "Marcar como pronto"],
+    ["retirada", "pronto", "Concluir"],
+    ["retirada", "concluido", "Concluído"],
+  ])("%s em %s termina com: %s", (tipo, status, fim) => {
+    expect(linhas({ tipo, status }).at(-1)).toBe(fim);
   });
 });
 

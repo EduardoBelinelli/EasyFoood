@@ -259,6 +259,8 @@ describe("chamar entregador", () => {
           status,
           tipo,
           cliente_nome: "Ana",
+          subtotal_centavos: 1000,
+          taxa_entrega_centavos: 0,
           total_centavos: 1000,
           pago_em: new Date(0).toISOString(),
           pedido_itens: [],
