@@ -123,7 +123,7 @@ describe("página Dashboard", () => {
     });
     expect(textos(await abrir())).toEqual([
       ...TOPO,
-      ...["Total da loja", "R$ 123.456,78", "Só os produtos"],
+      ...["Total da loja", "R$ 123.456,78", "Só os produtos, já com os descontos"],
       ...["Taxas de entrega", "R$ 45,50", "Só as entregas"],
       ...["Total geral", "R$ 123.502,28", "Loja + entregas"],
       ...["Pedidos feitos", "1.234", "Pedidos finalizados", "7"],
@@ -135,7 +135,7 @@ describe("página Dashboard", () => {
     expect(textos(await abrir())).toEqual([
       ...TOPO,
       "Nenhum pedido neste período.",
-      ...["Total da loja", "R$ 0,00", "Só os produtos"],
+      ...["Total da loja", "R$ 0,00", "Só os produtos, já com os descontos"],
       ...["Taxas de entrega", "R$ 0,00", "Só as entregas"],
       ...["Total geral", "R$ 0,00", "Loja + entregas"],
       ...["Pedidos feitos", "0", "Pedidos finalizados", "0"],

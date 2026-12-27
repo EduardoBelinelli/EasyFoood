@@ -23,6 +23,7 @@ import {
 } from "@/lib/pedido";
 import { guardarPedido } from "@/lib/pedidos-navegador";
 import { enviarPedido } from "./acoes";
+import { CupomDoPedido, type CupomNoPedido } from "./cupom-do-pedido";
 import { TextoEndereco } from "./texto-endereco";
 import type { useCarrinho } from "./usar-carrinho";
 
@@ -35,6 +36,7 @@ export type DigitadoNaTela = DigitadoPedido & {
   favorito?: string;
   /** Salvar na conta o endereço digitado. */
   favoritar?: boolean;
+  cupom?: CupomNoPedido;
 };
 
 type Props = {
@@ -66,7 +68,7 @@ export function Finalizar({
 
   const { itens, subtotal } = carrinho;
   const entrega = cardapio.aceitaEntrega && digitado.tipo === "entrega";
-  const { favorito, favoritar, ...doPedido } = digitado;
+  const { favorito, favoritar, cupom, ...doPedido } = digitado;
   const favoritos = conta?.enderecos ?? [];
   // O bairro pausado não está no cardápio.
   const atendido = ({ bairroId }: EnderecoFavorito) =>
@@ -80,7 +82,10 @@ export function Finalizar({
   const { bairroId, rua, numero, referencia } = escolhido ?? digitado;
   // Se o bairro saiu da lista, volta para "Escolha o bairro".
   const bairro = cardapio.bairros.find(({ id }) => id === bairroId);
-  const total = subtotal + (entrega && bairro ? bairro.taxaCentavos : 0);
+  // O desconto só vale para os produtos que o servidor conferiu.
+  const conferindo = cupom !== undefined && cupom.subtotal !== subtotal;
+  const desconto = cupom && !conferindo ? cupom.desconto : 0;
+  const total = subtotal - desconto + (entrega && bairro ? bairro.taxaCentavos : 0);
   const minimo = cardapio.pedidoMinimoCentavos;
   const falta = entrega ? minimo - subtotal : 0;
 
@@ -97,7 +102,7 @@ export function Finalizar({
     setErros(validacao.ok ? {} : validacao.erros);
     if (!validacao.ok) return;
 
-    const chave = chaveDoEnvio(JSON.stringify([validacao.dados, itens]));
+    const chave = chaveDoEnvio(JSON.stringify([validacao.dados, itens, cupom?.codigo]));
     iniciar(async () => {
       try {
         const resposta = await enviarPedido(
@@ -107,6 +112,7 @@ export function Finalizar({
           itens,
           total,
           escolhido ? "ja-favorito" : favoritar ? "favoritar" : undefined,
+          cupom?.codigo,
         );
         if (resposta.ok) {
           setEnviado(true);
@@ -116,6 +122,11 @@ export function Finalizar({
         } else {
           setErros(resposta.erros ?? {});
           setErroGeral(resposta.geral ?? "");
+          if (cupom && resposta.cupom) {
+            const { codigo } = cupom;
+            const deNovo = resposta.cupom === "confere";
+            aoMudar({ cupom: deNovo ? { codigo, desconto: 0 } : undefined });
+          }
         }
       } catch (falha) {
         unstable_rethrow(falha);
@@ -293,8 +304,23 @@ export function Finalizar({
           })}
         </fieldset>
 
+        <CupomDoPedido
+          slug={cardapio.slug}
+          cupom={cupom}
+          subtotal={subtotal}
+          telefone={digitado.telefone}
+          travado={enviando}
+          aoMudar={(novo) => aoMudar({ cupom: novo })}
+        />
+
         <dl className="flex flex-col gap-1 border-t border-stone-200 pt-3">
           <Valor rotulo="Subtotal" valor={centavosParaTexto(subtotal)} />
+          {cupom && (
+            <Valor
+              rotulo="Desconto"
+              valor={conferindo ? "Conferindo..." : centavosParaTexto(-desconto)}
+            />
+          )}
           {entrega && (
             <Valor
               rotulo="Taxa de entrega"
@@ -324,7 +350,11 @@ export function Finalizar({
           type="submit"
           className="botao"
           disabled={
-            enviando || !cardapio.aberta || itens.length === 0 || falta > 0
+            enviando ||
+            conferindo ||
+            !cardapio.aberta ||
+            itens.length === 0 ||
+            falta > 0
           }
         >
           {enviando ? "Enviando..." : "Ir para o pagamento"}

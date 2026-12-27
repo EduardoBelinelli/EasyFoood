@@ -21,6 +21,9 @@ export type PedidoPainel = {
   entregador_nome: string | null;
   observacao: string;
   subtotal_centavos: number;
+  /** Cópias da hora da compra. Sem cupom, o código é nulo e o desconto, zero. */
+  cupom_codigo: string | null;
+  desconto_centavos: number;
   taxa_entrega_centavos: number;
   total_centavos: number;
   pago_em: string;
@@ -49,7 +52,7 @@ export async function buscarPedidosDaLoja(): Promise<ListaPedidos> {
   const pedidos = supabase
     .from("pedidos")
     .select(
-      "id, numero, status, tipo, cliente_nome, cliente_telefone, endereco_entrega, entrega_bairro, entrega_referencia, entregador_id, entregador_nome, observacao, subtotal_centavos, taxa_entrega_centavos, total_centavos, pago_em, atualizado_em, pedido_itens(nome, quantidade, preco_unitario_centavos, observacao, opcoes)",
+      "id, numero, status, tipo, cliente_nome, cliente_telefone, endereco_entrega, entrega_bairro, entrega_referencia, entregador_id, entregador_nome, observacao, subtotal_centavos, cupom_codigo, desconto_centavos, taxa_entrega_centavos, total_centavos, pago_em, atualizado_em, pedido_itens(nome, quantidade, preco_unitario_centavos, observacao, opcoes)",
     )
     .eq("pagamento_status", "pago")
     .or(

@@ -10,6 +10,7 @@ import {
 } from "@/lib/bairros";
 import { idValido } from "@/lib/cardapio";
 import { vencerCardapio } from "@/lib/cardapio-guardado";
+import { validarCupom, type DigitadoCupom, type ErrosCupom } from "@/lib/cupons";
 import {
   validarDadosLoja,
   type DigitadoLoja,
@@ -40,6 +41,9 @@ type ResultadoBairro =
 type ResultadoEntregador =
   | { ok: true }
   | { ok: false; erros: ErrosEntregador; geral?: string };
+type ResultadoCupom =
+  | { ok: true }
+  | { ok: false; erros: ErrosCupom; geral?: string };
 
 const FALHA: Resultado = { ok: false, erro: ERRO_SALVAR };
 const FALHA_BAIRRO: ResultadoBairro = { ok: false, erros: {}, geral: ERRO_SALVAR };
@@ -203,6 +207,80 @@ export async function excluirEntregador(id: string): Promise<Resultado> {
     .eq("loja_id", loja.id);
   if (error) {
     console.error("Falha ao excluir o entregador:", error.code, error.message);
+    return FALHA;
+  }
+  revalidatePath("/painel/loja");
+  return { ok: true };
+}
+
+/** Sem id, cria; com id, edita. Os cupons não ficam no cardápio guardado. */
+export async function salvarCupom(
+  id: string | null,
+  digitado: DigitadoCupom,
+): Promise<ResultadoCupom> {
+  const loja = await exigirDono();
+  const falha: ResultadoCupom = { ok: false, erros: {}, geral: ERRO_SALVAR };
+  if (id !== null && !idValido(id)) return falha;
+  const validacao = validarCupom(digitado);
+  if (!validacao.ok) return validacao;
+  const { dados } = validacao;
+
+  const supabase = await criarClienteServidor();
+  const tabela = supabase.from("cupons");
+  // O single() acusa erro se nenhuma linha foi gravada.
+  const { error } = await (id
+    ? tabela.update(dados).eq("id", id).eq("loja_id", loja.id)
+    : tabela.insert({ ...dados, loja_id: loja.id })
+  )
+    .select("id")
+    .single();
+  if (error) {
+    // 23505: o banco não deixa repetir o código na mesma loja.
+    if (error.code === "23505") {
+      return { ok: false, erros: { codigo: "Você já tem um cupom com este código." } };
+    }
+    console.error("Falha ao salvar o cupom:", error.code, error.message);
+    return falha;
+  }
+  revalidatePath("/painel/loja");
+  return { ok: true };
+}
+
+export async function mudarCupomAtivo(
+  id: string,
+  ativo: boolean,
+): Promise<Resultado> {
+  const loja = await exigirDono();
+  if (!idValido(id) || typeof ativo !== "boolean") return FALHA;
+
+  const supabase = await criarClienteServidor();
+  const { error } = await supabase
+    .from("cupons")
+    .update({ ativo })
+    .eq("id", id)
+    .eq("loja_id", loja.id)
+    .select("id")
+    .single();
+  if (error) {
+    console.error("Falha ao mudar o cupom:", error.code, error.message);
+    return FALHA;
+  }
+  revalidatePath("/painel/loja");
+  return { ok: true };
+}
+
+export async function excluirCupom(id: string): Promise<Resultado> {
+  const loja = await exigirDono();
+  if (!idValido(id)) return FALHA;
+
+  const supabase = await criarClienteServidor();
+  const { error } = await supabase
+    .from("cupons")
+    .delete()
+    .eq("id", id)
+    .eq("loja_id", loja.id);
+  if (error) {
+    console.error("Falha ao excluir o cupom:", error.code, error.message);
     return FALHA;
   }
   revalidatePath("/painel/loja");

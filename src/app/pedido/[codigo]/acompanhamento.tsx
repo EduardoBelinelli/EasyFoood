@@ -161,6 +161,16 @@ export function Acompanhamento({ codigo, inicial, pagamento }: Props) {
               </span>
             </li>
           ))}
+          {pedido.cupomCodigo && (
+            <li className="flex justify-between gap-3">
+              <span className="min-w-0 wrap-anywhere">
+                Desconto ({pedido.cupomCodigo})
+              </span>
+              <span className="shrink-0">
+                {centavosParaTexto(-pedido.descontoCentavos)}
+              </span>
+            </li>
+          )}
           {pedido.tipo === "entrega" && (
             <li className="flex justify-between gap-3">
               <span>Taxa de entrega</span>

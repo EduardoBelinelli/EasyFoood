@@ -6,6 +6,7 @@ import { vencerCardapio } from "@/lib/cardapio-guardado";
 import { conferirItem, MAXIMO_LINHAS, type ItemCarrinho } from "@/lib/carrinho";
 import { buscarConta, usarEnderecoDepois } from "@/lib/conta-cliente";
 import {
+  ERRO_CUPOM,
   ERRO_ENVIAR,
   traduzirRecusa,
   validarPedido,
@@ -18,10 +19,64 @@ import { criarClienteSecreto } from "@/lib/supabase/secreta";
 type ResultadoPedido =
   /** naConta: o pedido ficou ligado à conta de quem entrou. */
   | { ok: true; codigo: string; naConta: boolean }
-  | { ok: false; erros?: ErrosPedido; geral?: string };
+  | {
+      ok: false;
+      erros?: ErrosPedido;
+      geral?: string;
+      /** Só se foi com cupom e o banco recusou: o cupom sai ou é conferido de novo. */
+      cupom?: "sai" | "confere";
+    };
+
+export type RespostaCupom =
+  | { ok: true; codigo: string; desconto: number }
+  | { ok: false; erro: string };
 
 /**
- * Preço, taxa e total são calculados no banco, pela função criar_pedido. O
+ * O desconto deste cupom, para mostrar antes do envio. O subtotal é o da tela: o que vale
+ * é a conta que criar_pedido faz de novo. Ao cliente vai só o desconto ou o motivo.
+ */
+export async function conferirCupom(
+  slug: string,
+  codigo: string,
+  subtotal: number,
+  telefone: string,
+): Promise<RespostaCupom> {
+  const falha = { ok: false, erro: ERRO_CUPOM } as const;
+  if (
+    typeof slug !== "string" ||
+    typeof codigo !== "string" ||
+    typeof telefone !== "string" ||
+    !Number.isSafeInteger(subtotal) ||
+    subtotal < 0
+  ) {
+    return falha;
+  }
+
+  let conta;
+  try {
+    conta = await buscarConta(slug);
+  } catch (erro) {
+    console.error(erro);
+    return falha;
+  }
+
+  const { data, error } = await criarClienteSecreto().rpc("conferir_cupom", {
+    p_slug: slug,
+    p_codigo: codigo,
+    p_subtotal: subtotal,
+    p_cliente_id: conta?.id ?? null,
+    p_telefone: telefone,
+  });
+  if (error) {
+    console.error("Falha ao conferir o cupom:", error.code, error.message);
+    return falha;
+  }
+  if (!data?.codigo) return { ok: false, erro: traduzirRecusa(data ?? {}) };
+  return { ok: true, codigo: data.codigo, desconto: data.desconto_centavos };
+}
+
+/**
+ * Preço, taxa, desconto e total são calculados no banco, pela função criar_pedido. O
  * totalVisto só serve para ela avisar se o cliente estava vendo outro valor. A conta
  * é a da sessão aberta nesta loja, e a função confere de novo se é da loja.
  */
@@ -32,6 +87,7 @@ export async function enviarPedido(
   itens: ItemCarrinho[],
   totalVisto: number,
   usoDoEndereco?: UsoDoEndereco,
+  cupom?: string,
 ): Promise<ResultadoPedido> {
   const validacao = validarPedido(digitado);
   if (!validacao.ok) return validacao;
@@ -74,6 +130,7 @@ export async function enviarPedido(
       opcoes: item.opcoes,
     })),
     p_total_visto: totalVisto,
+    p_cupom: typeof cupom === "string" ? cupom : undefined,
   });
   if (error) {
     console.error("Falha ao criar o pedido:", error.code, error.message);
@@ -83,7 +140,10 @@ export async function enviarPedido(
     // A tela recebe os preços de agora junto com o aviso: o guardado vence antes.
     vencerCardapio(slug);
     refresh();
-    return { ok: false, geral: traduzirRecusa(data ?? {}) };
+    const geral = traduzirRecusa(data ?? {});
+    if (!cupom) return { ok: false, geral };
+    const recusado = String(data?.erro).startsWith("cupom_");
+    return { ok: false, geral, cupom: recusado ? "sai" : "confere" };
   }
   if (conta && dados.endereco && usoDoEndereco) {
     usarEnderecoDepois(conta, dados.endereco, usoDoEndereco === "favoritar");

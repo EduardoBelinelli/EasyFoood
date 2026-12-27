@@ -1442,6 +1442,7 @@ describe("na tela", () => {
       status,
       pagamento,
       tipo: "retirada",
+      ...{ cupomCodigo: null, descontoCentavos: 0 },
       taxaEntregaCentavos: 0,
       totalCentavos: 1000,
       itens: [],

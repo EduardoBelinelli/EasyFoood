@@ -41,6 +41,7 @@ export const MAXIMO_ENDERECOS = 5;
 export type UsoDoEndereco = "favoritar" | "ja-favorito";
 
 export const ERRO_ENVIAR = "Não consegui enviar o pedido. Tente de novo.";
+export const ERRO_CUPOM = "Não consegui conferir o cupom. Tente de novo.";
 
 /** O nome do pedido e o da conta seguem a mesma regra. Recebe sem espaços em volta. */
 export function erroDoNome(nome: string): string | undefined {
@@ -95,7 +96,7 @@ export function validarPedido(
   return { ok: true, dados: { nome, telefone, tipo, endereco, observacao } };
 }
 
-/** Troca o código de recusa da função criar_pedido por um texto para o cliente. */
+/** Troca o código de recusa de criar_pedido ou conferir_cupom por um texto para o cliente. */
 export function traduzirRecusa(recusa: {
   erro?: string;
   nome?: string;
@@ -113,7 +114,7 @@ export function traduzirRecusa(recusa: {
     case "produto_nao_encontrado":
       return "Um item saiu do cardápio. Confira o novo total.";
     case "total_mudou":
-      return "O preço de um item ou a taxa de entrega mudou. Confira o novo total.";
+      return "O preço de um item, a taxa de entrega ou o cupom mudou. Confira o novo total.";
     case "entrega_indisponivel":
       return "A loja não está fazendo entregas agora. Você pode retirar no local.";
     case "bairro_indisponivel":
@@ -122,6 +123,18 @@ export function traduzirRecusa(recusa: {
       return `O pedido mínimo para entrega é ${centavosParaTexto(recusa.minimo_centavos ?? 0)}.`;
     case "total_alto_demais":
       return "O valor do pedido ficou alto demais. Diminua as quantidades.";
+    case "cupom_invalido":
+      return "Cupom inválido.";
+    case "cupom_vencido":
+      return "Este cupom venceu.";
+    case "cupom_esgotado":
+      return "Este cupom já acabou.";
+    case "cupom_abaixo_do_minimo":
+      return `Este cupom vale para pedidos a partir de ${centavosParaTexto(recusa.minimo_centavos ?? 0)} em produtos.`;
+    case "cupom_acima_do_desconto":
+      return `Este cupom vale para pedidos acima de ${centavosParaTexto(recusa.minimo_centavos ?? 0)} em produtos.`;
+    case "cupom_usado":
+      return "Você já usou este cupom. Se o pedido ainda não foi pago, abra em Meus pedidos.";
     default:
       return ERRO_ENVIAR;
   }

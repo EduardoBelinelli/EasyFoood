@@ -1,7 +1,11 @@
+/** "2026-12-31", no horário de Brasília. */
+export function diaEmBrasilia(agora: Date): string {
+  return agora.toLocaleDateString("sv-SE", { timeZone: "America/Sao_Paulo" });
+}
+
 /** Meia-noite de hoje no horário de Brasília, que é sempre UTC-3. */
 export function inicioDoDia(agora: Date): string {
-  const dia = agora.toLocaleDateString("sv-SE", { timeZone: "America/Sao_Paulo" });
-  return new Date(`${dia}T00:00:00-03:00`).toISOString();
+  return new Date(`${diaEmBrasilia(agora)}T00:00:00-03:00`).toISOString();
 }
 
 /** "25/12/2026, 19:30", no horário de Brasília. */

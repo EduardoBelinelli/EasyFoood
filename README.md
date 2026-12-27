@@ -4,8 +4,8 @@ Sistema para lanchonetes de bairro: o restaurante monta o cardápio e recebe ped
 
 Já está pronto:
 
-- **Painel do restaurante:** login, dados da loja, banner, logo e cor do cardápio, bairros de entrega com a taxa de cada um, pedido mínimo, entregadores, cadastro do cardápio, com fotos, adicionais e opções (como bacon, ponto da carne e tamanho, cada um com foto e descrição, se quiser), e pedidos pagos chegando ao vivo, com aviso sonoro. A entrega tem a etapa **Saiu para entrega**, o entregador escolhido fica gravado no pedido, e a corrida pode ser mandada a ele pelo WhatsApp. O **Dashboard** mostra os pedidos e o dinheiro de hoje, dos últimos 7 dias ou do mês, com as taxas de entrega separadas. O dono pode cadastrar **1 funcionário**, com login próprio, que cuida dos pedidos e do cardápio, mas não vê o Dashboard nem os dados da loja.
-- **Tela do cliente:** cardápio em `/loja/{endereço da loja}`, com o visual de cada loja, busca de produtos, escolha de adicionais e opções, carrinho, entrega por bairro ou retirada, pedido e acompanhamento. O cliente compra sem conta ou cria uma em **Perfil**, com nome de usuário, telefone e senha. Na conta, ele diz como quer ser chamado e guarda até 5 endereços favoritos, para não digitar de novo. Ele vê os pedidos em **Meus pedidos** e, com conta, pode pedir de novo. Sem conta, os pedidos ficam guardados no navegador por 12 horas. Na tela do pedido, dá para mandar o comprovante para o WhatsApp da loja.
+- **Painel do restaurante:** login, dados da loja, banner, logo e cor do cardápio, bairros de entrega com a taxa de cada um, pedido mínimo, entregadores, cupons de desconto, cadastro do cardápio, com fotos, adicionais e opções (como bacon, ponto da carne e tamanho, cada um com foto e descrição, se quiser), e pedidos pagos chegando ao vivo, com aviso sonoro. A entrega tem a etapa **Saiu para entrega**, o entregador escolhido fica gravado no pedido, e a corrida pode ser mandada a ele pelo WhatsApp. O **Dashboard** mostra os pedidos e o dinheiro de hoje, dos últimos 7 dias ou do mês, com as taxas de entrega separadas. O dono pode cadastrar **1 funcionário**, com login próprio, que cuida dos pedidos e do cardápio, mas não vê o Dashboard nem os dados da loja.
+- **Tela do cliente:** cardápio em `/loja/{endereço da loja}`, com o visual de cada loja, busca de produtos, escolha de adicionais e opções, carrinho, entrega por bairro ou retirada, cupom de desconto, pedido e acompanhamento. O cliente compra sem conta ou cria uma em **Perfil**, com nome de usuário, telefone e senha. Na conta, ele diz como quer ser chamado e guarda até 5 endereços favoritos, para não digitar de novo. Ele vê os pedidos em **Meus pedidos** e, com conta, pode pedir de novo. Sem conta, os pedidos ficam guardados no navegador por 12 horas. Na tela do pedido, dá para mandar o comprovante para o WhatsApp da loja.
 
 O sistema só abre o WhatsApp com a mensagem pronta: quem toca em enviar é a pessoa. Mandar o comprovante **não** marca o pedido como pago.
 
@@ -30,7 +30,7 @@ Você precisa do [Node.js](https://nodejs.org) versão 22.18 ou mais nova e de u
 
 ### 2. Criar as tabelas
 
-Rode os dezesseis arquivos da pasta `sql`, um de cada vez e nesta ordem. **Se você já tem logins com e-mail, não rode o `014` agora:** siga antes a seção [Se você já usava com e-mail](#se-você-já-usava-com-e-mail).
+Rode os dezessete arquivos da pasta `sql`, um de cada vez e nesta ordem. **Se você já tem logins com e-mail, não rode o `014` agora:** siga antes a seção [Se você já usava com e-mail](#se-você-já-usava-com-e-mail).
 
 1. `sql/001_base.sql`: tabelas e segurança.
 2. `sql/002_fotos.sql`: lugar das imagens: fotos dos produtos e dos adicionais, banner e logo.
@@ -48,6 +48,7 @@ Rode os dezesseis arquivos da pasta `sql`, um de cada vez e nesta ordem. **Se vo
 14. `sql/014_apagar_emails.sql`: apaga os e-mails dos logins do painel.
 15. `sql/015_entregador_do_pedido.sql`: entregador escolhido em cada pedido.
 16. `sql/016_nome_e_enderecos.sql`: nome e endereços favoritos na conta do cliente.
+17. `sql/017_cupons.sql`: cupons de desconto.
 
 Para cada um:
 
@@ -57,7 +58,7 @@ Para cada um:
 
 Pode rodar de novo se precisar: eles não apagam dados. As exceções são o `007`, que apaga de vez os e-mails dos clientes guardados em pedidos antigos, e o `014`, que apaga de vez os e-mails dos logins do painel. O `014` só apaga se todos os logins já tiverem usuário, telefone e senha.
 
-> **Atenção:** se rodar o `001` de novo, rode o `005`, o `006` e o `007` depois. Se rodar o `003` de novo, rode o `005` e o `007` depois. Se rodar o `004` de novo, rode o `005`, o `007` e o `009` depois, nessa ordem. Se rodar o `005` de novo, rode o `007` depois. Se rodar de novo o `001`, o `002`, o `004`, o `008` ou o `010`, rode o `011` depois de todos eles. Sempre que rodar o `011`, rode o `013` em seguida. Se rodar o `001` ou o `007` de novo, rode o `015` depois. Sem isso, o sistema deixa de funcionar direito.
+> **Atenção:** se rodar o `001` de novo, rode o `005`, o `006` e o `007` depois. Se rodar o `003` de novo, rode o `005` e o `007` depois. Se rodar o `004` de novo, rode o `005`, o `007` e o `009` depois, nessa ordem. Se rodar o `005` de novo, rode o `007` depois. Se rodar de novo o `001`, o `002`, o `004`, o `008` ou o `010`, rode o `011` depois de todos eles. Sempre que rodar o `011`, rode o `013` em seguida. Se rodar o `001` ou o `007` de novo, rode o `015` depois. Se rodar de novo o `001`, o `003`, o `004`, o `005`, o `007`, o `010`, o `011` ou o `015`, rode o `017` por último. Sem isso, o sistema deixa de funcionar direito.
 
 Se você já usava o sistema, rode só os arquivos que ainda não rodou, **antes** de abrir a versão nova. Depois do `005`, cadastre os bairros em **Loja**: a entrega fica desligada até existir pelo menos um.
 

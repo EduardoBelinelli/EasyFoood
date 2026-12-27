@@ -168,6 +168,9 @@ export type PedidoCliente = {
   status: Etapa;
   pagamento: "pendente" | "pago" | "estornado";
   tipo: TipoPedido;
+  /** Null sem cupom. */
+  cupomCodigo: string | null;
+  descontoCentavos: number;
   taxaEntregaCentavos: number;
   totalCentavos: number;
   itens: {
@@ -190,7 +193,7 @@ export async function buscarPedido(codigo: string): Promise<PedidoCliente | null
   const { data: pedido, error } = await supabase
     .from("pedidos")
     .select(
-      "id, loja_id, numero, status, pagamento_status, tipo, taxa_entrega_centavos, total_centavos",
+      "id, loja_id, numero, status, pagamento_status, tipo, cupom_codigo, desconto_centavos, taxa_entrega_centavos, total_centavos",
     )
     .eq("codigo", codigo)
     .maybeSingle();
@@ -218,6 +221,8 @@ export async function buscarPedido(codigo: string): Promise<PedidoCliente | null
     status: pedido.status,
     pagamento: pedido.pagamento_status,
     tipo: pedido.tipo,
+    cupomCodigo: pedido.cupom_codigo,
+    descontoCentavos: pedido.desconto_centavos,
     taxaEntregaCentavos: pedido.taxa_entrega_centavos,
     totalCentavos: pedido.total_centavos,
     itens: (itens.data ?? []).map((item) => ({

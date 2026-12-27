@@ -100,6 +100,11 @@ export function Valores({ pedido }: { pedido: PedidoPainel }) {
   return (
     <>
       <Valor centavos={pedido.subtotal_centavos}>Subtotal</Valor>
+      {pedido.cupom_codigo && (
+        <Valor centavos={-pedido.desconto_centavos}>
+          Desconto ({pedido.cupom_codigo})
+        </Valor>
+      )}
       {pedido.tipo === "entrega" && (
         <Valor centavos={pedido.taxa_entrega_centavos}>Taxa de entrega</Valor>
       )}

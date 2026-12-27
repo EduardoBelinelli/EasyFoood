@@ -318,7 +318,7 @@ describe("traduzirRecusa", () => {
     ],
     [
       { erro: "total_mudou" },
-      "O preço de um item ou a taxa de entrega mudou. Confira o novo total.",
+      "O preço de um item, a taxa de entrega ou o cupom mudou. Confira o novo total.",
     ],
     [
       { erro: "bairro_indisponivel" },
@@ -430,7 +430,7 @@ describe("enviarPedido", () => {
     });
     expect(await enviar()).toEqual({
       ok: false,
-      geral: "O preço de um item ou a taxa de entrega mudou. Confira o novo total.",
+      geral: "O preço de um item, a taxa de entrega ou o cupom mudou. Confira o novo total.",
     });
   });
 

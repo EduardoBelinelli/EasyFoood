@@ -359,6 +359,7 @@ describe("tela do pedido", () => {
     status: "novo",
     pagamento: "pago",
     tipo: "entrega",
+    ...{ cupomCodigo: null, descontoCentavos: 0 },
     taxaEntregaCentavos: 500,
     totalCentavos: 4480,
     itens: [],

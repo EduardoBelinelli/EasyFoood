@@ -51,7 +51,7 @@ export default async function PaginaDashboard({
 
 function Cartoes({ numeros }: { numeros: Numeros }) {
   const dinheiro = [
-    ["Total da loja", numeros.subtotal_centavos, "Só os produtos"],
+    ["Total da loja", numeros.subtotal_centavos, "Só os produtos, já com os descontos"],
     ["Taxas de entrega", numeros.taxa_entrega_centavos, "Só as entregas"],
     ["Total geral", numeros.total_centavos, "Loja + entregas"],
   ] as const;
