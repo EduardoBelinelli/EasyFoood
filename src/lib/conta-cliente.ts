@@ -1,13 +1,14 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
 import { cookies } from "next/headers";
+import { after } from "next/server";
 import { cache } from "react";
 import { idValido } from "./cardapio";
 import { guardarPorSlug } from "./cardapio-guardado";
 import { corValida, COR_PADRAO, type Cor } from "./aparencia";
 import type { Etapa } from "./etapas";
 import type { Escolha } from "./opcoes";
-import type { TipoPedido } from "./pedido";
+import type { EnderecoEntrega, TipoPedido } from "./pedido";
 import { mesmoUsuario, type DigitadoLogin } from "./login-cliente";
 import { MAXIMO_PEDIDOS } from "./pedidos-navegador";
 import { protegerSenha, senhaConfere } from "./senha-cliente";
@@ -17,7 +18,8 @@ import { normalizarTelefone } from "./telefone";
 
 // A conta abre com usuário, telefone e senha, mas ninguém confirma por SMS quem é o
 // dono do número. Por isso nada aqui devolve nome, endereço, bairro, referência ou
-// observação de um pedido.
+// observação de um pedido. O nome e os endereços da conta são só os que a pessoa salvou
+// já dentro dela, e só vão para a tela de quem está com a conta aberta.
 
 const SESSAO_EM_SEGUNDOS = 180 * 24 * 60 * 60;
 
@@ -25,6 +27,20 @@ const nomeDoCookie = (slug: string) => `cliente-${slug}`;
 
 export type LojaDaConta = { id: string; nome: string; cor: Cor };
 export type Conta = { id: string; lojaId: string; usuario: string; telefone: string };
+export type EnderecoFavorito = {
+  id: string;
+  bairroId: string;
+  bairro: string;
+  rua: string;
+  numero: string;
+  /** Vazio se a pessoa não escreveu. */
+  referencia: string;
+};
+/** Com o que a pessoa salvou: o nome, se já disse, e os endereços, do último usado ao mais antigo. */
+export type ContaCompleta = Conta & {
+  nome: string | null;
+  enderecos: EnderecoFavorito[];
+};
 /** A sessão é o que o cookie guarda. Ela e o id nunca vão para a tela. */
 export type ContaAberta = { conta: Conta; sessao: string };
 
@@ -60,19 +76,30 @@ export async function fecharSessao(slug: string) {
   if (slugValido(slug)) (await cookies()).delete(nomeDoCookie(slug));
 }
 
+type ContaLida = Pick<ContaCompleta, "id" | "usuario" | "telefone" | "nome"> & {
+  enderecos_favoritos: (Pick<EnderecoFavorito, "id" | "rua" | "numero" | "referencia"> & {
+    bairro: { id: string; nome: string };
+  })[];
+};
+
 /** Null sem conta. Cookie inválido, de outra loja ou de conta sem senha também. */
-export async function buscarConta(slug: string): Promise<Conta | null> {
+export async function buscarConta(slug: string): Promise<ContaCompleta | null> {
   if (!slugValido(slug)) return null;
   const sessao = (await cookies()).get(nomeDoCookie(slug))?.value;
   const loja = idValido(sessao) && (await buscarLoja(slug));
   if (!loja) return null;
   const { data, error } = await criarClienteSecreto()
     .from("clientes")
-    .select("id, usuario, telefone")
+    .select(
+      "id, usuario, telefone, nome, enderecos_favoritos(id, rua, numero, referencia, bairro:bairros_entrega(id, nome))",
+    )
     .eq("sessao", sessao)
     .eq("loja_id", loja.id)
     .not("senha_hash", "is", null)
-    .maybeSingle();
+    .order("usado_em", { referencedTable: "enderecos_favoritos", ascending: false })
+    .order("id", { referencedTable: "enderecos_favoritos" })
+    .maybeSingle()
+    .overrideTypes<ContaLida, { merge: false }>();
   if (error) throw new Error(`Falha ao ler a conta: ${error.message}`);
   return (
     data && {
@@ -80,6 +107,13 @@ export async function buscarConta(slug: string): Promise<Conta | null> {
       lojaId: loja.id,
       usuario: data.usuario,
       telefone: data.telefone,
+      nome: data.nome,
+      enderecos: data.enderecos_favoritos.map(
+        ({ id, rua, numero, referencia, bairro }) => ({
+          ...{ id, bairroId: bairro.id, bairro: bairro.nome },
+          ...{ rua, numero, referencia },
+        }),
+      ),
     }
   );
 }
@@ -180,6 +214,32 @@ export async function passarParaConta(
     throw new Error(`Falha ao passar os pedidos: ${passados.error.message}`);
   }
   return passados.data.map(({ codigo }) => codigo);
+}
+
+/**
+ * Para depois de o pedido ser criado, sem o cliente esperar: o favorito ganha a data de
+ * agora e, com "favoritar", o endereço novo entra na conta (sql/016). Se falhar, fica só
+ * no registro, sem o endereço.
+ */
+export function usarEnderecoDepois(
+  conta: Conta,
+  { bairro_id, rua, numero, referencia }: EnderecoEntrega,
+  favoritar: boolean,
+) {
+  after(async () => {
+    const { error } = await criarClienteSecreto().rpc("usar_endereco", {
+      p_loja_id: conta.lojaId,
+      p_cliente_id: conta.id,
+      p_bairro_id: bairro_id,
+      p_rua: rua,
+      p_numero: numero,
+      p_referencia: referencia,
+      p_favoritar: favoritar,
+    });
+    if (error) {
+      console.error("Falha ao salvar o endereço favorito:", error.code, error.message);
+    }
+  });
 }
 
 export type PedidoDaLista = {

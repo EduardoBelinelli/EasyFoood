@@ -8,25 +8,42 @@ import {
   type SubmitEvent,
 } from "react";
 import { Campo } from "@/app/painel/cardapio/campo";
+import { ICONE_ESTRELA } from "@/componentes/icones";
 import { Janela } from "@/componentes/janela";
 import { textoTaxa } from "@/lib/bairros";
+import type { ContaCompleta, EnderecoFavorito } from "@/lib/conta-cliente";
 import type { CardapioCliente } from "@/lib/dados-cliente";
 import { centavosParaTexto } from "@/lib/dinheiro";
 import {
   ERRO_ENVIAR,
+  MAXIMO_ENDERECOS,
   validarPedido,
   type DigitadoPedido,
   type ErrosPedido,
 } from "@/lib/pedido";
 import { guardarPedido } from "@/lib/pedidos-navegador";
 import { enviarPedido } from "./acoes";
+import { TextoEndereco } from "./texto-endereco";
 import type { useCarrinho } from "./usar-carrinho";
+
+export type ContaNoPedido = Pick<ContaCompleta, "nome" | "telefone" | "enderecos">;
+
+const OUTRO = "outro";
+
+export type DigitadoNaTela = DigitadoPedido & {
+  /** O id do endereço favorito ou OUTRO, depois que a pessoa escolhe. */
+  favorito?: string;
+  /** Salvar na conta o endereço digitado. */
+  favoritar?: boolean;
+};
 
 type Props = {
   cardapio: CardapioCliente;
   carrinho: ReturnType<typeof useCarrinho>;
-  digitado: DigitadoPedido;
-  aoMudar: (parte: Partial<DigitadoPedido>) => void;
+  /** Vazia para quem não entrou. */
+  conta?: ContaNoPedido | null;
+  digitado: DigitadoNaTela;
+  aoMudar: (parte: Partial<DigitadoNaTela>) => void;
   /** A mesma chave enquanto o conteúdo do pedido for o mesmo. */
   chaveDoEnvio: (conteudo: string) => string;
   aoVoltar: () => void;
@@ -35,6 +52,7 @@ type Props = {
 export function Finalizar({
   cardapio,
   carrinho,
+  conta,
   digitado,
   aoMudar,
   chaveDoEnvio,
@@ -48,8 +66,20 @@ export function Finalizar({
 
   const { itens, subtotal } = carrinho;
   const entrega = cardapio.aceitaEntrega && digitado.tipo === "entrega";
+  const { favorito, favoritar, ...doPedido } = digitado;
+  const favoritos = conta?.enderecos ?? [];
+  // O bairro pausado não está no cardápio.
+  const atendido = ({ bairroId }: EnderecoFavorito) =>
+    cardapio.bairros.some(({ id }) => id === bairroId);
+  // Sem escolha, ou se o escolhido deixou de servir, vale o primeiro que serve.
+  const escolhido =
+    entrega && favorito !== OUTRO
+      ? (favoritos.find((e) => e.id === favorito && atendido(e)) ??
+        favoritos.find(atendido))
+      : undefined;
+  const { bairroId, rua, numero, referencia } = escolhido ?? digitado;
   // Se o bairro saiu da lista, volta para "Escolha o bairro".
-  const bairro = cardapio.bairros.find(({ id }) => id === digitado.bairroId);
+  const bairro = cardapio.bairros.find(({ id }) => id === bairroId);
   const total = subtotal + (entrega && bairro ? bairro.taxaCentavos : 0);
   const minimo = cardapio.pedidoMinimoCentavos;
   const falta = entrega ? minimo - subtotal : 0;
@@ -58,9 +88,10 @@ export function Finalizar({
     evento.preventDefault();
     setErroGeral("");
     const pedido: DigitadoPedido = {
-      ...digitado,
+      ...doPedido,
       tipo: entrega ? "entrega" : "retirada",
       bairroId: bairro?.id ?? "",
+      ...{ rua, numero, referencia },
     };
     const validacao = validarPedido(pedido);
     setErros(validacao.ok ? {} : validacao.erros);
@@ -75,6 +106,7 @@ export function Finalizar({
           pedido,
           itens,
           total,
+          escolhido ? "ja-favorito" : favoritar ? "favoritar" : undefined,
         );
         if (resposta.ok) {
           setEnviado(true);
@@ -165,7 +197,47 @@ export function Finalizar({
                 ),
             )}
           </div>
-          {entrega && (
+          {entrega && favoritos.length > 0 && (
+            <div role="radiogroup" aria-labelledby="titulo-enderecos">
+              <p id="titulo-enderecos" className="font-medium">
+                Seus endereços
+              </p>
+              {favoritos.map((endereco) => (
+                <label
+                  key={endereco.id}
+                  className="flex min-h-11 items-center gap-3 py-1"
+                >
+                  <input
+                    type="radio"
+                    name="endereco"
+                    className="size-5 shrink-0 accent-destaque"
+                    disabled={!atendido(endereco)}
+                    checked={endereco === escolhido}
+                    onChange={() => aoMudar({ favorito: endereco.id })}
+                  />
+                  <span className="min-w-0 wrap-anywhere">
+                    <TextoEndereco endereco={endereco} />
+                    {!atendido(endereco) && (
+                      <span className="block text-sm font-medium">
+                        A loja não está entregando neste bairro.
+                      </span>
+                    )}
+                  </span>
+                </label>
+              ))}
+              <label className="flex min-h-11 items-center gap-3 py-1 font-medium">
+                <input
+                  type="radio"
+                  name="endereco"
+                  className="size-5 shrink-0 accent-destaque"
+                  checked={!escolhido}
+                  onChange={() => aoMudar({ favorito: OUTRO })}
+                />
+                Outro endereço
+              </label>
+            </div>
+          )}
+          {entrega && !escolhido && (
             <>
               <Campo rotulo="Bairro" erro={erros.bairroId}>
                 {(props) => (
@@ -196,6 +268,24 @@ export function Finalizar({
               {campo("referencia", "Ponto de referência (opcional)", {
                 autoComplete: "off",
               })}
+              {conta &&
+                (favoritos.length < MAXIMO_ENDERECOS ? (
+                  <label className="flex min-h-11 items-center gap-2 font-medium has-checked:[&_path]:fill-current">
+                    <input
+                      type="checkbox"
+                      className="marcador mr-1 rounded"
+                      checked={favoritar === true}
+                      onChange={(e) => aoMudar({ favoritar: e.target.checked })}
+                    />
+                    <span className="text-destaque">{ICONE_ESTRELA}</span>
+                    Favoritar este endereço
+                  </label>
+                ) : (
+                  <p className="text-sm text-stone-600">
+                    Você já tem {MAXIMO_ENDERECOS} endereços favoritos. Remova um em
+                    Perfil para salvar outro.
+                  </p>
+                ))}
             </>
           )}
           {campo("observacao", "Observação do pedido (opcional)", {

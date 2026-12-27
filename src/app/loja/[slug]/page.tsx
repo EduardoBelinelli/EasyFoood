@@ -26,5 +26,16 @@ export default async function PaginaLojaCliente({
     buscarConta(slug),
   ]);
   if (!cardapio) notFound();
-  return <LojaCliente cardapio={cardapio} telefoneDaConta={conta?.telefone} />;
+  return (
+    <LojaCliente
+      cardapio={cardapio}
+      conta={
+        conta && {
+          nome: conta.nome,
+          telefone: conta.telefone,
+          enderecos: conta.enderecos,
+        }
+      }
+    />
+  );
 }

@@ -5,11 +5,11 @@ Sistema para lanchonetes de bairro: o restaurante monta o cardápio e recebe ped
 Já está pronto:
 
 - **Painel do restaurante:** login, dados da loja, banner, logo e cor do cardápio, bairros de entrega com a taxa de cada um, pedido mínimo, entregadores, cadastro do cardápio, com fotos, adicionais e opções (como bacon, ponto da carne e tamanho, cada um com foto e descrição, se quiser), e pedidos pagos chegando ao vivo, com aviso sonoro. A entrega tem a etapa **Saiu para entrega**, o entregador escolhido fica gravado no pedido, e a corrida pode ser mandada a ele pelo WhatsApp. O **Dashboard** mostra os pedidos e o dinheiro de hoje, dos últimos 7 dias ou do mês, com as taxas de entrega separadas. O dono pode cadastrar **1 funcionário**, com login próprio, que cuida dos pedidos e do cardápio, mas não vê o Dashboard nem os dados da loja.
-- **Tela do cliente:** cardápio em `/loja/{endereço da loja}`, com o visual de cada loja, busca de produtos, escolha de adicionais e opções, carrinho, entrega por bairro ou retirada, pedido e acompanhamento. O cliente compra sem conta ou cria uma em **Perfil**, com nome de usuário, telefone e senha. Ele vê os pedidos em **Meus pedidos** e, com conta, pode pedir de novo. Sem conta, os pedidos ficam guardados no navegador por 12 horas. Na tela do pedido, dá para mandar o comprovante para o WhatsApp da loja.
+- **Tela do cliente:** cardápio em `/loja/{endereço da loja}`, com o visual de cada loja, busca de produtos, escolha de adicionais e opções, carrinho, entrega por bairro ou retirada, pedido e acompanhamento. O cliente compra sem conta ou cria uma em **Perfil**, com nome de usuário, telefone e senha. Na conta, ele diz como quer ser chamado e guarda até 5 endereços favoritos, para não digitar de novo. Ele vê os pedidos em **Meus pedidos** e, com conta, pode pedir de novo. Sem conta, os pedidos ficam guardados no navegador por 12 horas. Na tela do pedido, dá para mandar o comprovante para o WhatsApp da loja.
 
 O sistema só abre o WhatsApp com a mensagem pronta: quem toca em enviar é a pessoa. Mandar o comprovante **não** marca o pedido como pago.
 
-> **O número de telefone do cliente ainda não é confirmado por SMS.** Para entrar, usuário, telefone e senha precisam bater, e 5 erros seguidos bloqueiam a conta por 15 minutos. Mas, ao criar a conta, ninguém confere se o número é mesmo da pessoa. Por isso, as telas da conta nunca mostram endereço, bairro, ponto de referência nem observação.
+> **O número de telefone do cliente ainda não é confirmado por SMS.** Para entrar, usuário, telefone e senha precisam bater, e 5 erros seguidos bloqueiam a conta por 15 minutos. Mas, ao criar a conta, ninguém confere se o número é mesmo da pessoa. Por isso, as telas da conta nunca mostram nome, endereço, bairro, ponto de referência nem observação tirados de pedidos antigos: só o nome e os endereços que a pessoa salvou já dentro da conta.
 >
 > **Não há recuperação de senha:** quem esquecer a senha não consegue mais abrir aquela conta.
 >
@@ -30,7 +30,7 @@ Você precisa do [Node.js](https://nodejs.org) versão 22.18 ou mais nova e de u
 
 ### 2. Criar as tabelas
 
-Rode os quinze arquivos da pasta `sql`, um de cada vez e nesta ordem. **Se você já tem logins com e-mail, não rode o `014` agora:** siga antes a seção [Se você já usava com e-mail](#se-você-já-usava-com-e-mail).
+Rode os dezesseis arquivos da pasta `sql`, um de cada vez e nesta ordem. **Se você já tem logins com e-mail, não rode o `014` agora:** siga antes a seção [Se você já usava com e-mail](#se-você-já-usava-com-e-mail).
 
 1. `sql/001_base.sql`: tabelas e segurança.
 2. `sql/002_fotos.sql`: lugar das imagens: fotos dos produtos e dos adicionais, banner e logo.
@@ -47,6 +47,7 @@ Rode os quinze arquivos da pasta `sql`, um de cada vez e nesta ordem. **Se você
 13. `sql/013_login_loja.sql`: telefone do funcionário, para o login sem e-mail.
 14. `sql/014_apagar_emails.sql`: apaga os e-mails dos logins do painel.
 15. `sql/015_entregador_do_pedido.sql`: entregador escolhido em cada pedido.
+16. `sql/016_nome_e_enderecos.sql`: nome e endereços favoritos na conta do cliente.
 
 Para cada um:
 

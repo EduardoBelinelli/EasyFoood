@@ -2,12 +2,20 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { enviarPedido } from "@/app/loja/[slug]/acoes";
-import { criar, entrar, pedirDeNovo, sair } from "@/app/loja/[slug]/acoes-conta";
+import {
+  criar,
+  entrar,
+  pedirDeNovo,
+  removerEndereco,
+  sair,
+  salvarNome,
+} from "@/app/loja/[slug]/acoes-conta";
 import { Carrinho } from "@/app/loja/[slug]/carrinho";
 import { deixarParaAbrir } from "@/app/loja/[slug]/carrinho-repetido";
 import { LojaCliente } from "@/app/loja/[slug]/loja-cliente";
 import { GET } from "@/app/loja/[slug]/pedidos/dados/route";
 import { Lista, MeusPedidos } from "@/app/loja/[slug]/pedidos/meus-pedidos";
+import PaginaLoja from "@/app/loja/[slug]/page";
 import PaginaPerfil from "@/app/loja/[slug]/perfil/page";
 import PaginaMeusPedidos, { metadata } from "@/app/loja/[slug]/pedidos/page";
 import { Acompanhamento } from "@/app/pedido/[codigo]/acompanhamento";
@@ -52,9 +60,22 @@ const { banco, falhas, cookies, rpc, refresh } = vi.hoisted(() => ({
 }));
 
 vi.mock("@/lib/supabase/secreta", () => {
+  /** A conta com os favoritos dela, do último usado ao mais antigo, e o bairro de cada um. */
+  const comEnderecos = (conta: Linha): Linha => ({
+    nome: null,
+    ...conta,
+    enderecos_favoritos: (banco.enderecos_favoritos ?? [])
+      .filter((e) => e.cliente_id === conta.id && e.loja_id === conta.loja_id)
+      .toSorted((a, b) => Number(b.usado_em) - Number(a.usado_em))
+      .map((e) => ({
+        ...e,
+        bairro: banco.bairros_entrega.find(({ id }) => id === e.bairro_id),
+      })),
+  });
   function tabela(nome: string) {
     const filtros: ((linha: Linha) => boolean)[] = [];
     let mudanca: Linha | null = null;
+    let apagar = false;
     let nova: Linha | null = null;
     let conflito: string[] = [];
     let soNova = false;
@@ -74,6 +95,8 @@ vi.mock("@/lib/supabase/secreta", () => {
       }
       let achadas = linhas.filter((linha) => filtros.every((passa) => passa(linha)));
       if (mudanca) achadas.forEach((linha) => Object.assign(linha, mudanca));
+      if (apagar) banco[nome] = linhas.filter((linha) => !achadas.includes(linha));
+      if (nome === "clientes") achadas = achadas.map(comEnderecos);
       if (recente) {
         achadas = achadas.toSorted((a, b) =>
           String(b.criado_em).localeCompare(String(a.criado_em)),
@@ -98,6 +121,7 @@ vi.mock("@/lib/supabase/secreta", () => {
       },
       limit: (n: number) => ((limite = n), corrente),
       update: (v: Linha) => ((mudanca = v), corrente),
+      delete: () => ((apagar = true), corrente),
       upsert: (v: Linha, o: { onConflict: string; ignoreDuplicates?: boolean }) => {
         nova = v;
         soNova = o.ignoreDuplicates === true;
@@ -204,6 +228,33 @@ function tentarEntrar({ p_loja_id, p_telefone }: Linha) {
   return { data: { id, usuario, senha_hash, sessao }, error: null };
 }
 
+/** O mesmo que a função do sql/016, que é testada à parte num banco de verdade. */
+function usarEndereco(p: Linha) {
+  if (falhas.has("usar_endereco")) {
+    return { data: null, error: { code: "XX000", message: "fora do ar" } };
+  }
+  const igual = (um: unknown, outro: unknown) =>
+    String(um).trim().toLowerCase() === String(outro).trim().toLowerCase();
+  const todos = (banco.enderecos_favoritos ??= []);
+  const meus = todos.filter(
+    (e) => e.loja_id === p.p_loja_id && e.cliente_id === p.p_cliente_id,
+  );
+  const usado_em = todos.length + 1000 + Date.now();
+  const achado = meus.find(
+    (e) =>
+      e.bairro_id === p.p_bairro_id && igual(e.rua, p.p_rua) && igual(e.numero, p.p_numero),
+  );
+  if (achado) Object.assign(achado, { usado_em });
+  else if (p.p_favoritar && meus.length < 5) {
+    todos.push({
+      ...{ id: crypto.randomUUID(), loja_id: p.p_loja_id, cliente_id: p.p_cliente_id },
+      ...{ bairro_id: p.p_bairro_id, rua: p.p_rua, numero: p.p_numero },
+      ...{ referencia: p.p_referencia, usado_em },
+    });
+  }
+  return { data: true, error: null };
+}
+
 beforeEach(() => {
   for (const nome of Object.keys(banco)) delete banco[nome];
   banco.lojas = [
@@ -216,7 +267,9 @@ beforeEach(() => {
   rpc.mockReset().mockImplementation(async (funcao: string, dados: Linha) =>
     funcao === "tentar_entrar"
       ? tentarEntrar(dados)
-      : { data: { codigo: CHAVE, na_conta: false }, error: null },
+      : funcao === "usar_endereco"
+        ? usarEndereco(dados)
+        : { data: { codigo: CHAVE, na_conta: false }, error: null },
   );
   vi.spyOn(console, "error").mockImplementation(() => {});
 });
@@ -533,6 +586,8 @@ describe("sessão", () => {
       lojaId: LOJA,
       usuario: "João",
       telefone: FONE,
+      nome: null,
+      enderecos: [],
     });
   });
 
@@ -615,6 +670,234 @@ describe("pedido com e sem conta", () => {
       geral: expect.any(String),
     });
     expect(rpc).not.toHaveBeenCalled();
+  });
+});
+
+describe("nome e endereços da conta", () => {
+  const CENTRO = id(80);
+  const JARDIM = id(81);
+  const LONGE = id(82);
+  const FALHA = { ok: false, erro: "Não consegui salvar. Tente de novo." };
+  const digitado = {
+    ...{ nome: "Ana", telefone: "(11) 98888-7777", tipo: "entrega" as const },
+    ...{ bairroId: CENTRO, rua: "Rua das Flores", numero: "12" },
+    ...{ referencia: "portão azul", observacao: "" },
+  };
+  const itens = [{ produtoId: PRODUTO, quantidade: 1, observacao: "", opcoes: [] }];
+  const enviar = (
+    uso?: Parameters<typeof enviarPedido>[5],
+    mudanca: object = {},
+    slug = "x-tudo",
+  ) => enviarPedido(slug, CHAVE, { ...digitado, ...mudanca }, itens, 1000, uso);
+  const favorito = (n: number, mudanca: Linha = {}): Linha => ({
+    ...{ id: id(n + 3000), loja_id: LOJA, cliente_id: contaDe("x-tudo") },
+    ...{ bairro_id: CENTRO, rua: `Rua ${n}`, numero: "1", referencia: "", usado_em: n },
+    ...mudanca,
+  });
+  const chamadas = () => rpc.mock.calls.map(([funcao]) => funcao);
+  const perfil = async () =>
+    renderToStaticMarkup(
+      await PaginaPerfil({
+        params: Promise.resolve({ slug: "x-tudo" }),
+        searchParams: Promise.resolve({}),
+      }),
+    );
+
+  beforeEach(async () => {
+    banco.bairros_entrega = [
+      { id: CENTRO, loja_id: LOJA, nome: "Centro" },
+      { id: JARDIM, loja_id: LOJA, nome: "Jardim" },
+      { id: LONGE, loja_id: OUTRA, nome: "Longe" },
+    ];
+    await criar("x-tudo", LOGIN, []);
+    rpc.mockClear();
+    refresh.mockClear();
+  });
+
+  it("nome: vazio e 81 letras são recusados; 80 entram, sem os espaços em volta", async () => {
+    for (const vazio of ["", "   ", null as never, 5 as never]) {
+      expect(await salvarNome("x-tudo", vazio)).toEqual({
+        ok: false,
+        erro: "Escreva seu nome.",
+      });
+    }
+    expect(await salvarNome("x-tudo", "a".repeat(81))).toEqual({
+      ok: false,
+      erro: "Use no máximo 80 letras.",
+    });
+    expect(banco.clientes[0].nome).toBeUndefined();
+    expect(await salvarNome("x-tudo", ` ${"a".repeat(80)} `)).toEqual({ ok: true });
+    expect(banco.clientes[0].nome).toBe("a".repeat(80));
+    expect(refresh).toHaveBeenCalledOnce();
+  });
+
+  it("nome: muda só a conta aberta, naquela loja", async () => {
+    await criar("outra", LOGIN, []);
+    await salvarNome("x-tudo", "Ana");
+    expect(banco.clientes.map(({ nome }) => nome)).toEqual(["Ana", undefined]);
+    const html = await perfil();
+    expect(html).toContain("Olá, Ana!");
+    expect(html).toContain('aria-label="Editar nome"');
+  });
+
+  it("nunca aproveita nome nem endereço de um pedido antigo", async () => {
+    banco.pedidos = [pedido(1, { cliente_id: contaDe("x-tudo") })];
+    const html = await perfil();
+    expect(html).toContain(">Adicionar nome<");
+    expect(html).not.toContain("Olá");
+    expect(html).toContain(
+      "Nenhum endereço salvo. Ao finalizar um pedido, marque Favoritar este endereço.",
+    );
+    expect(html).not.toMatch(/segred|secret/i);
+  });
+
+  it("salva o endereço só depois de o pedido ser criado", async () => {
+    expect((await enviar("favoritar")).ok).toBe(true);
+    expect(chamadas()).toEqual(["criar_pedido", "usar_endereco"]);
+    expect((await buscarConta("x-tudo"))?.enderecos).toEqual([
+      {
+        ...{ id: expect.any(String), bairroId: CENTRO, bairro: "Centro" },
+        ...{ rua: "Rua das Flores", numero: "12", referencia: "portão azul" },
+      },
+    ]);
+    expect(await perfil()).toContain("Rua das Flores, 12 - Centro");
+  });
+
+  it.each([
+    ["recusado", { data: { erro: "bairro_indisponivel" }, error: null }],
+    ["com falha do banco", { data: null, error: { code: "XX000", message: "caiu" } }],
+  ])("pedido %s não salva endereço", async (_nome, resposta) => {
+    rpc.mockResolvedValue(resposta);
+    expect((await enviar("favoritar")).ok).toBe(false);
+    expect(chamadas()).toEqual(["criar_pedido"]);
+  });
+
+  it("sem marcar a caixa, na retirada e sem conta: nenhuma ida a mais", async () => {
+    await enviar();
+    await enviar("favoritar", { tipo: "retirada" });
+    await sair("x-tudo");
+    await enviar("favoritar");
+    expect(chamadas()).toEqual(["criar_pedido", "criar_pedido", "criar_pedido"]);
+  });
+
+  it("repetido não duplica e vira o último usado", async () => {
+    banco.enderecos_favoritos = [
+      favorito(1, { rua: "Rua das Flores", numero: "12" }),
+      favorito(2),
+    ];
+    await enviar("favoritar", { rua: " RUA das flores " });
+    expect(banco.enderecos_favoritos).toHaveLength(2);
+    const ruas = async () =>
+      (await buscarConta("x-tudo"))?.enderecos.map(({ rua }) => rua);
+    expect(await ruas()).toEqual(["Rua das Flores", "Rua 2"]);
+    // Pedir com um favorito já escolhido também muda a data, mas não cria nenhum.
+    await enviar("ja-favorito", { rua: "Rua 2", numero: "1" });
+    expect(await ruas()).toEqual(["Rua 2", "Rua das Flores"]);
+    await enviar("ja-favorito", { rua: "Rua removida" });
+    expect(banco.enderecos_favoritos).toHaveLength(2);
+  });
+
+  it("com 5, o pedido segue e o sexto não entra", async () => {
+    banco.enderecos_favoritos = [1, 2, 3, 4, 5].map((n) => favorito(n));
+    expect((await enviar("favoritar")).ok).toBe(true);
+    expect(banco.enderecos_favoritos).toHaveLength(5);
+  });
+
+  it("se salvar falhar, o pedido segue e o registro não mostra o endereço", async () => {
+    falhas.add("usar_endereco");
+    expect(await enviar("favoritar")).toEqual({
+      ok: true,
+      codigo: CHAVE,
+      naConta: false,
+    });
+    const log = vi.mocked(console.error).mock.calls.flat().map(String).join();
+    expect(log).toContain("Falha ao salvar o endereço favorito");
+    expect(log).not.toMatch(/Flores|portão|Ana/);
+  });
+
+  it("a conta que salva é a da sessão, mesmo que o navegador mande outra", async () => {
+    const extra = { cliente_id: id(50), clienteId: id(50), loja_id: OUTRA };
+    await enviar("favoritar", extra);
+    expect(rpc.mock.lastCall).toEqual([
+      "usar_endereco",
+      expect.objectContaining({
+        p_cliente_id: contaDe("x-tudo"),
+        p_loja_id: LOJA,
+        p_favoritar: true,
+      }),
+    ]);
+    // A conta desta loja não vale na outra.
+    rpc.mockClear();
+    await enviar("favoritar", { bairroId: LONGE }, "outra");
+    expect(chamadas()).toEqual(["criar_pedido"]);
+  });
+
+  it("não lê nem remove endereço de outra conta ou de outra loja, mesmo com o id", async () => {
+    await criar("outra", LOGIN, []);
+    banco.enderecos_favoritos = [
+      favorito(1),
+      favorito(2, { cliente_id: id(77), rua: "Rua alheia" }),
+      favorito(3, {
+        ...{ loja_id: OUTRA, cliente_id: contaDe("outra") },
+        ...{ bairro_id: LONGE, rua: "Rua longe" },
+      }),
+    ];
+    const ruas = async (slug: string) =>
+      (await buscarConta(slug))?.enderecos.map(({ rua }) => rua);
+    expect(await ruas("x-tudo")).toEqual(["Rua 1"]);
+    expect(await ruas("outra")).toEqual(["Rua longe"]);
+    await removerEndereco("x-tudo", id(3002));
+    await removerEndereco("x-tudo", id(3003));
+    expect(banco.enderecos_favoritos).toHaveLength(3);
+    expect(await removerEndereco("x-tudo", "lixo")).toEqual(FALHA);
+    expect(await removerEndereco("x-tudo", id(3001))).toEqual({ ok: true });
+    expect(await ruas("x-tudo")).toEqual([]);
+    expect(banco.enderecos_favoritos).toHaveLength(2);
+  });
+
+  it("sem sessão, nada é devolvido nem mudado", async () => {
+    await salvarNome("x-tudo", "Ana");
+    banco.enderecos_favoritos = [favorito(1)];
+    await sair("x-tudo");
+    expect(await buscarConta("x-tudo")).toBeNull();
+    expect(await salvarNome("x-tudo", "Outra")).toEqual(FALHA);
+    expect(await removerEndereco("x-tudo", id(3001))).toEqual(FALHA);
+    expect(banco.clientes[0].nome).toBe("Ana");
+    expect(banco.enderecos_favoritos).toHaveLength(1);
+    expect(await perfil()).not.toMatch(/Ana|Rua 1/);
+  });
+
+  it("falha do banco vira aviso", async () => {
+    falhas.add("clientes");
+    expect(await salvarNome("x-tudo", "Ana")).toEqual(FALHA);
+    expect(await removerEndereco("x-tudo", id(3001))).toEqual(FALHA);
+  });
+
+  it("o cardápio recebe só nome, telefone e endereços, e só com a conta aberta", async () => {
+    await salvarNome("x-tudo", "Ana");
+    banco.enderecos_favoritos = [favorito(1)];
+    const recebido = async () => {
+      const pagina = await PaginaLoja({
+        params: Promise.resolve({ slug: "x-tudo" }),
+        searchParams: Promise.resolve({}),
+      });
+      return pagina.props as { conta: unknown; cardapio: unknown };
+    };
+    const { conta, cardapio } = await recebido();
+    expect(conta).toEqual({
+      nome: "Ana",
+      telefone: FONE,
+      enderecos: [
+        {
+          ...{ id: id(3001), bairroId: CENTRO, bairro: "Centro" },
+          ...{ rua: "Rua 1", numero: "1", referencia: "" },
+        },
+      ],
+    });
+    // O que fica guardado no servidor para todos.
+    expect(JSON.stringify(cardapio)).not.toMatch(/Ana|Rua 1/);
+    await sair("x-tudo");
+    expect((await recebido()).conta).toBeNull();
   });
 });
 
@@ -1116,8 +1399,13 @@ describe("na tela", () => {
     bairros: [],
     categorias: [],
   };
-  const loja = (telefoneDaConta?: string) =>
-    renderToStaticMarkup(createElement(LojaCliente, { cardapio, telefoneDaConta }));
+  const loja = (telefone?: string) =>
+    renderToStaticMarkup(
+      createElement(LojaCliente, {
+        cardapio,
+        conta: telefone ? { nome: "Ana", telefone, enderecos: [] } : null,
+      }),
+    );
 
   it("topo sem Entrar e sem Meus pedidos: os dois ficam no menu", () => {
     for (const html of [loja(), loja(FONE)]) {

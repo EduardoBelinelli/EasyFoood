@@ -23,7 +23,14 @@ export default async function PaginaPerfil({
     <Perfil
       slug={slug}
       loja={{ nome: loja.nome, cor: loja.cor }}
-      conta={conta && { usuario: conta.usuario, telefone: conta.telefone }}
+      conta={
+        conta && {
+          nome: conta.nome,
+          usuario: conta.usuario,
+          telefone: conta.telefone,
+          enderecos: conta.enderecos,
+        }
+      }
     />
   );
 }

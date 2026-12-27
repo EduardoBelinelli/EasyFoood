@@ -1,6 +1,7 @@
 "use server";
 
 import { refresh } from "next/cache";
+import { ERRO_SALVAR } from "@/app/painel/loja/mensagens";
 import type { ItemCarrinho } from "@/lib/carrinho";
 import {
   abrirSessao,
@@ -11,11 +12,13 @@ import {
   entrarNaConta,
   fecharSessao,
   passarParaConta,
+  type Conta,
   type ContaAberta,
 } from "@/lib/conta-cliente";
 import { idValido } from "@/lib/cardapio";
 import { buscarCardapio } from "@/lib/dados-cliente";
 import { validarLogin, type DigitadoLogin, type ErrosLogin } from "@/lib/login-cliente";
+import { erroDoNome } from "@/lib/pedido";
 import { repetirPedido, type ItemDoPedido } from "@/lib/pedir-de-novo";
 import { criarClienteSecreto } from "@/lib/supabase/secreta";
 import {
@@ -90,6 +93,54 @@ async function abrirConta(
 export async function sair(slug: string): Promise<void> {
   await fecharSessao(slug);
   refresh();
+}
+
+type Resultado = { ok: true } | { ok: false; erro: string };
+
+export async function salvarNome(slug: string, digitado: string): Promise<Resultado> {
+  const nome = typeof digitado === "string" ? digitado.trim() : "";
+  const erro = erroDoNome(nome);
+  if (erro) return { ok: false, erro };
+  return mudarConta(slug, ({ id, lojaId }) =>
+    criarClienteSecreto()
+      .from("clientes")
+      .update({ nome })
+      .eq("id", id)
+      .eq("loja_id", lojaId),
+  );
+}
+
+/** O id vem do navegador: só apaga se o endereço for da conta aberta. */
+export async function removerEndereco(
+  slug: string,
+  enderecoId: string,
+): Promise<Resultado> {
+  if (!idValido(enderecoId)) return { ok: false, erro: ERRO_SALVAR };
+  return mudarConta(slug, ({ id, lojaId }) =>
+    criarClienteSecreto()
+      .from("enderecos_favoritos")
+      .delete()
+      .eq("id", enderecoId)
+      .eq("cliente_id", id)
+      .eq("loja_id", lojaId),
+  );
+}
+
+async function mudarConta(
+  slug: string,
+  gravar: (conta: Conta) => PromiseLike<{ error: { message: string } | null }>,
+): Promise<Resultado> {
+  try {
+    const conta = await buscarConta(slug);
+    if (!conta) return { ok: false, erro: ERRO_SALVAR };
+    const { error } = await gravar(conta);
+    if (error) throw new Error(error.message);
+    refresh();
+    return { ok: true };
+  } catch (falha) {
+    console.error("Falha ao mudar a conta:", falha);
+    return { ok: false, erro: ERRO_SALVAR };
+  }
 }
 
 /** Só pedido da conta aberta. O que vai para o carrinho é conferido com o cardápio de hoje. */

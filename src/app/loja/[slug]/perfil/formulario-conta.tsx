@@ -9,7 +9,13 @@ import { criar, entrar } from "../acoes-conta";
 import { ERRO_ENTRAR } from "../mensagens-conta";
 
 /** Entrar ou criar a conta. Quando dá certo, o servidor refaz a página já com ela. */
-export function FormularioConta({ slug }: { slug: string }) {
+export function FormularioConta({
+  slug,
+  aoEntrar,
+}: {
+  slug: string;
+  aoEntrar: () => void;
+}) {
   const [criando, setCriando] = useState(false);
   const [digitado, setDigitado] = useState<DigitadoLogin>({
     usuario: "",
@@ -44,8 +50,10 @@ export function FormularioConta({ slug }: { slug: string }) {
       try {
         const abrir = criando ? criar : entrar;
         const resposta = await abrir(slug, digitado, codigosGuardados(slug));
-        if (resposta.ok) esquecerPedidos(slug, resposta.passados);
-        else recusar(resposta.erros, resposta.geral);
+        if (resposta.ok) {
+          esquecerPedidos(slug, resposta.passados);
+          aoEntrar();
+        } else recusar(resposta.erros, resposta.geral);
       } catch (falha) {
         unstable_rethrow(falha);
         recusar({}, ERRO_ENTRAR);

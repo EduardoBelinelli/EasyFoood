@@ -4,13 +4,14 @@ import { refresh } from "next/cache";
 import { idValido } from "@/lib/cardapio";
 import { vencerCardapio } from "@/lib/cardapio-guardado";
 import { conferirItem, MAXIMO_LINHAS, type ItemCarrinho } from "@/lib/carrinho";
-import { buscarConta } from "@/lib/conta-cliente";
+import { buscarConta, usarEnderecoDepois } from "@/lib/conta-cliente";
 import {
   ERRO_ENVIAR,
   traduzirRecusa,
   validarPedido,
   type DigitadoPedido,
   type ErrosPedido,
+  type UsoDoEndereco,
 } from "@/lib/pedido";
 import { criarClienteSecreto } from "@/lib/supabase/secreta";
 
@@ -30,6 +31,7 @@ export async function enviarPedido(
   digitado: DigitadoPedido,
   itens: ItemCarrinho[],
   totalVisto: number,
+  usoDoEndereco?: UsoDoEndereco,
 ): Promise<ResultadoPedido> {
   const validacao = validarPedido(digitado);
   if (!validacao.ok) return validacao;
@@ -82,6 +84,9 @@ export async function enviarPedido(
     vencerCardapio(slug);
     refresh();
     return { ok: false, geral: traduzirRecusa(data ?? {}) };
+  }
+  if (conta && dados.endereco && usoDoEndereco) {
+    usarEnderecoDepois(conta, dados.endereco, usoDoEndereco === "favoritar");
   }
   return { ok: true, codigo: data.codigo, naConta: data.na_conta };
 }

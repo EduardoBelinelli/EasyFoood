@@ -17,7 +17,7 @@ export type DigitadoPedido = {
 };
 
 /** Com os nomes que a função criar_pedido espera. Nome e taxa do bairro saem do banco. */
-type EnderecoEntrega = {
+export type EnderecoEntrega = {
   bairro_id: string;
   rua: string;
   numero: string;
@@ -35,7 +35,18 @@ type DadosPedido = {
 
 export type ErrosPedido = Partial<Record<keyof DigitadoPedido, string>>;
 
+/** O mesmo limite do sql/016. */
+export const MAXIMO_ENDERECOS = 5;
+/** O que fazer com o endereço na conta, depois de criar o pedido. */
+export type UsoDoEndereco = "favoritar" | "ja-favorito";
+
 export const ERRO_ENVIAR = "Não consegui enviar o pedido. Tente de novo.";
+
+/** O nome do pedido e o da conta seguem a mesma regra. Recebe sem espaços em volta. */
+export function erroDoNome(nome: string): string | undefined {
+  if (!nome) return "Escreva seu nome.";
+  if (nome.length > 80) return "Use no máximo 80 letras.";
+}
 
 /** Recebe Partial e confere os tipos porque a ação do servidor pode ser chamada por fora da tela. */
 export function validarPedido(
@@ -50,8 +61,8 @@ export function validarPedido(
   const observacao = texto(digitado?.observacao);
   const erros: ErrosPedido = {};
 
-  if (!nome) erros.nome = "Escreva seu nome.";
-  else if (nome.length > 80) erros.nome = "Use no máximo 80 letras.";
+  const erroNome = erroDoNome(nome);
+  if (erroNome) erros.nome = erroNome;
 
   const numeros = telefone.replace(/\D/g, "").length;
   if (!/^[\d\s()+-]+$/.test(telefone) || numeros < 10 || numeros > 13) {

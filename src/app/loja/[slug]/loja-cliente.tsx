@@ -6,7 +6,7 @@ import { CORES } from "@/lib/aparencia";
 import { categoriaMarcada, filtrarCardapio, TODOS, type Filtro } from "@/lib/busca";
 import { adicionarItem, MAXIMO_LINHAS, substituirItem } from "@/lib/carrinho";
 import type { CardapioCliente, ProdutoCliente } from "@/lib/dados-cliente";
-import { novaChaveEnvio, type DigitadoPedido } from "@/lib/pedido";
+import { novaChaveEnvio } from "@/lib/pedido";
 import { codigosGuardados } from "@/lib/pedidos-navegador";
 import { mostrarTelefone } from "@/lib/telefone";
 import { BotaoCarrinho } from "./botao-carrinho";
@@ -14,7 +14,7 @@ import { Carrinho } from "./carrinho";
 import { apagarRecado, recadoParaAbrir } from "./carrinho-repetido";
 import { CartaoProduto } from "./cartao-produto";
 import { DetalhesProduto } from "./detalhes-produto";
-import { Finalizar } from "./finalizar";
+import { Finalizar, type ContaNoPedido, type DigitadoNaTela } from "./finalizar";
 import { TopoLoja } from "./topo-loja";
 import { useCarrinho } from "./usar-carrinho";
 import { useTelaLarga } from "./usar-tela-larga";
@@ -23,11 +23,11 @@ const FECHADA = "Estamos fechados agora.";
 
 type Props = {
   cardapio: CardapioCliente;
-  /** Só os números; vazio para quem não entrou. */
-  telefoneDaConta?: string;
+  /** Vazia para quem não entrou. */
+  conta?: ContaNoPedido | null;
 };
 
-export function LojaCliente({ cardapio, telefoneDaConta }: Props) {
+export function LojaCliente({ cardapio, conta }: Props) {
   const { slug, aberta, categorias } = cardapio;
   const produtos = useMemo(
     () => categorias.flatMap((categoria) => categoria.produtos),
@@ -43,9 +43,9 @@ export function LojaCliente({ cardapio, telefoneDaConta }: Props) {
     | null
   >(fora ? "carrinho" : null);
   // Ficam aqui, e não no formulário, para sobreviver a uma ida ao carrinho.
-  const [digitado, setDigitado] = useState<DigitadoPedido>({
-    nome: "",
-    telefone: mostrarTelefone(telefoneDaConta ?? ""),
+  const [digitado, setDigitado] = useState<DigitadoNaTela>({
+    nome: conta?.nome ?? "",
+    telefone: mostrarTelefone(conta?.telefone ?? ""),
     tipo: "entrega", // sem entrega na loja, a tela mostra só a retirada
     bairroId: "",
     rua: "",
@@ -236,6 +236,7 @@ export function LojaCliente({ cardapio, telefoneDaConta }: Props) {
         <Finalizar
           cardapio={cardapio}
           carrinho={carrinho}
+          conta={conta}
           digitado={digitado}
           aoMudar={(parte) => setDigitado((antes) => ({ ...antes, ...parte }))}
           chaveDoEnvio={chaveDoEnvio}
