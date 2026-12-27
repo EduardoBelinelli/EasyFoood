@@ -1,7 +1,7 @@
 "use client";
 
 import type { Entregador } from "@/lib/entregadores";
-import { proximoPasso, type Etapa } from "@/lib/etapas";
+import { proximoPasso, textoDaEtapa, type Etapa } from "@/lib/etapas";
 import { haQuantoTempo } from "@/lib/horario";
 import type { PedidoPainel } from "@/lib/pedidos-painel";
 import { ChamarEntregador } from "./chamar-entregador";
@@ -12,6 +12,8 @@ type Props = {
   agora: number;
   /** Enquanto a etapa deste pedido está sendo gravada. */
   salvando?: boolean;
+  /** Em Urgência: mostra a etapa e há quanto tempo o pedido está nela. */
+  urgente?: boolean;
   aoAbrir: () => void;
   aoMudar: (para: Etapa) => void;
   /** Recebe o entregador que acabou de ser gravado, ou null se foi tirado. */
@@ -22,6 +24,7 @@ export function CartaoPedido({
   pedido,
   agora,
   salvando = false,
+  urgente = false,
   aoAbrir,
   aoMudar,
   aoGravar,
@@ -37,6 +40,12 @@ export function CartaoPedido({
         className="flex w-full flex-col gap-1 px-2 text-left font-mono wrap-anywhere after:absolute after:inset-0"
       >
         <Titulo numero={pedido.numero} />
+        {urgente && (
+          <>
+            <Linha rotulo="Etapa">{textoDaEtapa(pedido.tipo, pedido.status)}</Linha>
+            <Linha rotulo="Parado">{haQuantoTempo(pedido.atualizado_em, agora)}</Linha>
+          </>
+        )}
         <Linha rotulo="Cliente">{pedido.cliente_nome}</Linha>
         <Linha rotulo="Tipo">
           {pedido.tipo === "entrega" ? "Entrega" : "Retirada"}
@@ -67,7 +76,7 @@ export function CartaoPedido({
             )}
           <button
             type="button"
-            className="botao w-full"
+            className="botao w-full px-3"
             aria-label={`${passo.botao}: pedido ${pedido.numero}`}
             disabled={salvando}
             onClick={() => aoMudar(passo.para)}

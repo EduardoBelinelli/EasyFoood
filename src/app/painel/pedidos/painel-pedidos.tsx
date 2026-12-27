@@ -9,12 +9,13 @@ import {
   useTransition,
   type ReactNode,
 } from "react";
-import { ETAPAS_ABERTAS, type Etapa } from "@/lib/etapas";
+import { colunaDoPedido, COLUNAS, type Coluna, type Etapa } from "@/lib/etapas";
 import { acompanharPedidos, type Conexao } from "@/lib/pedidos-ao-vivo";
 import type { ListaPedidos, PedidoPainel } from "@/lib/pedidos-painel";
 import { ativarSom, ouvirSom, somLigado, tocarAviso } from "@/lib/som";
 import { criarClienteNavegador } from "@/lib/supabase/navegador";
 import { criarTelaDePedidos, type Tela } from "@/lib/tela-de-pedidos";
+import { MINUTOS_PARA_URGENCIA, pedidosUrgentes } from "@/lib/urgencia";
 import { ERRO_SALVAR } from "../loja/mensagens";
 import { mudarEtapa } from "./acoes";
 import { CartaoPedido } from "./cartao-pedido";
@@ -46,10 +47,10 @@ async function gravar(id: string, de: Etapa, para: Etapa): Promise<string> {
   }
 }
 
-type Props = { lojaId: string; inicial: ListaPedidos };
+type Props = { lojaId: string; nomeLoja: string; inicial: ListaPedidos };
 type Falha = { id: string; numero: number; texto: string };
 
-export function PainelPedidos({ lojaId, inicial }: Props) {
+export function PainelPedidos({ lojaId, nomeLoja, inicial }: Props) {
   const [primeira] = useState(inicial);
   const [{ pedidos, agora, salvando }, setTela] = useState<Tela>({
     ...inicial,
@@ -59,7 +60,7 @@ export function PainelPedidos({ lojaId, inicial }: Props) {
     criarTelaDePedidos({ inicial, gravar, aoMudar: setTela }),
   );
   const [conexao, setConexao] = useState<Conexao>("conectando");
-  const [aba, setAba] = useState<Etapa | "finalizados">("novo");
+  const [aba, setAba] = useState<Coluna | "urgencia" | "finalizados">("novo");
   const [abertoId, setAbertoId] = useState<string | null>(null);
   // Uma por pedido: o aviso de um não esconde o do outro.
   const [falhas, setFalhas] = useState<Falha[]>([]);
@@ -98,14 +99,16 @@ export function PainelPedidos({ lojaId, inicial }: Props) {
     return () => clearInterval(relogio);
   }, [tela]);
 
-  const naEtapa = (etapa: Etapa) =>
-    pedidos.filter((pedido) => pedido.status === etapa);
+  const naColuna = (coluna: Coluna) =>
+    pedidos.filter((pedido) => colunaDoPedido(pedido) === coluna);
+  const urgentes = pedidosUrgentes(pedidos, agora);
   const finalizados = pedidos
     .filter(({ status }) => status === "concluido" || status === "cancelado")
     .sort((a, b) => b.atualizado_em.localeCompare(a.atualizado_em));
-  const novos = naEtapa("novo").length;
+  const novos = naColuna("novo").length;
   const aberto = pedidos.find(({ id }) => id === abertoId);
   const vendoFinalizados = aba === "finalizados";
+  const vendoUrgentes = aba === "urgencia";
 
   useEffect(() => {
     document.title = novos > 0 ? `(${novos}) Pedidos` : "Pedidos";
@@ -124,19 +127,23 @@ export function PainelPedidos({ lojaId, inicial }: Props) {
     });
   }
 
+  /** O próximo passo, no cartão e na janela. */
+  function avancar(pedido: PedidoPainel, para: Etapa) {
+    if (tela.aceitaToque()) mudar(pedido, para);
+  }
+
   const cartao = (pedido: PedidoPainel) => (
     <CartaoPedido
       key={pedido.id}
       pedido={pedido}
       agora={agora}
       salvando={salvando.includes(pedido.id)}
+      urgente={vendoUrgentes}
       aoAbrir={() => {
         setFalhas([]);
         setAbertoId(pedido.id);
       }}
-      aoMudar={(para) => {
-        if (tela.aceitaToque()) mudar(pedido, para);
-      }}
+      aoMudar={(para) => avancar(pedido, para)}
       aoGravar={(entregador) => {
         tela.trocarEntregador(pedido.id, entregador);
         void aoVivo.current?.atualizar(true);
@@ -170,19 +177,27 @@ export function PainelPedidos({ lojaId, inicial }: Props) {
       <div role="group" aria-label="Etapas" className="-mx-4 mb-4 flex gap-1 overflow-x-auto px-4 py-1 md:mx-0 md:px-1">
         <Aba
           className="hidden xl:block"
-          atual={!vendoFinalizados}
+          atual={!vendoFinalizados && !vendoUrgentes}
           aoTocar={() => setAba("novo")}
         >
           Em andamento
         </Aba>
-        {ETAPAS_ABERTAS.map(({ etapa, titulo }) => (
+        <Aba
+          className="grow xl:grow-0"
+          atual={vendoUrgentes}
+          alerta={urgentes.length > 0}
+          aoTocar={() => setAba("urgencia")}
+        >
+          Urgência ({urgentes.length})
+        </Aba>
+        {COLUNAS.map(({ coluna, titulo }) => (
           <Aba
-            key={etapa}
+            key={coluna}
             className="grow xl:hidden"
-            atual={aba === etapa}
-            aoTocar={() => setAba(etapa)}
+            atual={aba === coluna}
+            aoTocar={() => setAba(coluna)}
           >
-            {titulo} ({naEtapa(etapa).length})
+            {titulo} ({naColuna(coluna).length})
           </Aba>
         ))}
         <Aba
@@ -200,27 +215,35 @@ export function PainelPedidos({ lojaId, inicial }: Props) {
         ) : (
           <ul className="grid gap-3 lg:grid-cols-3">{finalizados.map(cartao)}</ul>
         )
+      ) : vendoUrgentes ? (
+        urgentes.length === 0 ? (
+          <p className="cartao text-stone-600">
+            Nenhum pedido parado há mais de {MINUTOS_PARA_URGENCIA} minutos.
+          </p>
+        ) : (
+          <ul className="grid gap-3 lg:grid-cols-3">{urgentes.map(cartao)}</ul>
+        )
       ) : pedidos.length === finalizados.length ? (
         <p className="cartao text-stone-600">
           Nenhum pedido ainda. Quando um cliente pagar, ele aparece aqui.
         </p>
       ) : (
-        <div className="xl:grid xl:grid-cols-4 xl:gap-4">
-          {ETAPAS_ABERTAS.map(({ etapa, titulo }) => {
-            const daEtapa = naEtapa(etapa);
+        <div className="xl:grid xl:grid-cols-5 xl:gap-4">
+          {COLUNAS.map(({ coluna, titulo }) => {
+            const daColuna = naColuna(coluna);
             return (
               <section
-                key={etapa}
+                key={coluna}
                 aria-label={titulo}
-                className={`min-w-0 xl:block ${aba === etapa ? "" : "hidden"}`}
+                className={`min-w-0 xl:block ${aba === coluna ? "" : "hidden"}`}
               >
                 <h2 className="mb-3 hidden text-lg font-bold xl:block">
-                  {titulo} ({daEtapa.length})
+                  {titulo} ({daColuna.length})
                 </h2>
-                {daEtapa.length === 0 ? (
+                {daColuna.length === 0 ? (
                   <p className="text-stone-600">Nenhum pedido nesta etapa.</p>
                 ) : (
-                  <ul className="flex flex-col gap-3">{daEtapa.map(cartao)}</ul>
+                  <ul className="flex flex-col gap-3">{daColuna.map(cartao)}</ul>
                 )}
               </section>
             );
@@ -231,10 +254,13 @@ export function PainelPedidos({ lojaId, inicial }: Props) {
       {aberto && (
         <DetalhesPedido
           pedido={aberto}
+          nomeLoja={nomeLoja}
           erro={falhas
             .map((falha) => (falha.id === aberto.id ? falha.texto : comNumero(falha)))
             .join(" ")}
           salvando={salvando.includes(aberto.id)}
+          aceitaToque={tela.aceitaToque}
+          aoMudar={(para) => avancar(aberto, para)}
           aoCancelar={() => mudar(aberto, "cancelado")}
           aoFechar={() => {
             setFalhas([]);
@@ -270,11 +296,14 @@ const comNumero = ({ numero, texto }: Falha) => `Pedido nº ${numero}: ${texto}`
 
 function Aba({
   atual,
+  alerta = false,
   className,
   aoTocar,
   children,
 }: {
   atual: boolean;
+  /** Texto vermelho. */
+  alerta?: boolean;
   className: string;
   aoTocar: () => void;
   children: ReactNode;
@@ -285,8 +314,8 @@ function Aba({
       aria-pressed={atual}
       onClick={aoTocar}
       className={`min-h-11 shrink-0 rounded-lg px-3 py-2 text-sm font-semibold whitespace-nowrap xl:px-4 xl:text-base ${className} ${
-        atual ? "bg-destaque-claro text-destaque" : "text-stone-700 hover:bg-stone-100"
-      }`}
+        atual ? "bg-destaque-claro" : "hover:bg-stone-100"
+      } ${alerta ? "text-red-700" : atual ? "text-destaque" : "text-stone-700"}`}
     >
       {children}
     </button>

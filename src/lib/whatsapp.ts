@@ -28,6 +28,10 @@ export function mensagemDaEntrega(
   ].join("\n");
 }
 
+export function mensagemAoCliente(pedido: PedidoPainel, nomeLoja: string): string {
+  return `Olá, ${pedido.cliente_nome.trim()}! Aqui é da ${nomeLoja}, sobre o seu pedido nº ${pedido.numero}.`;
+}
+
 export function mensagemDoComprovante(numero: number, totalCentavos: number): string {
   return `Olá! Segue o comprovante do pedido nº ${numero}, no valor de ${centavosParaTexto(totalCentavos)}.`;
 }

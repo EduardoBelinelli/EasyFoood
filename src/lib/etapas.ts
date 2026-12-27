@@ -8,13 +8,34 @@ export type Etapa =
   | "concluido"
   | "cancelado";
 
+type EtapaAberta = Exclude<Etapa, "concluido" | "cancelado">;
+/** "retirada" só existe na tela: no banco, o pedido está em "pronto". */
+export type Coluna = EtapaAberta | "retirada";
+
 /** Etapas em andamento, na ordem das colunas do painel. */
-export const ETAPAS_ABERTAS: { etapa: Etapa; titulo: string }[] = [
+export const ETAPAS_ABERTAS: { etapa: EtapaAberta; titulo: string }[] = [
   { etapa: "novo", titulo: "Novos" },
   { etapa: "em_preparo", titulo: "Em preparo" },
   { etapa: "pronto", titulo: "Prontos" },
   { etapa: "saiu_para_entrega", titulo: "Em entrega" },
 ];
+
+export const COLUNAS: { coluna: Coluna; titulo: string }[] = [
+  ...ETAPAS_ABERTAS.map(({ etapa, titulo }) => ({ coluna: etapa, titulo })),
+  { coluna: "retirada", titulo: "Retirada" },
+];
+
+/** A coluna do pedido no painel. Null se terminou. */
+export function colunaDoPedido({
+  tipo,
+  status,
+}: {
+  tipo: TipoPedido;
+  status: Etapa;
+}): Coluna | null {
+  if (status === "concluido" || status === "cancelado") return null;
+  return tipo === "retirada" && status === "pronto" ? "retirada" : status;
+}
 
 /** Do pagamento ao fim. Só a entrega passa por "saiu_para_entrega". */
 const CAMINHOS: Record<TipoPedido, Etapa[]> = {

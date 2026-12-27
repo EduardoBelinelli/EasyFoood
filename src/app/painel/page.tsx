@@ -9,5 +9,5 @@ export const metadata: Metadata = { title: "Pedidos" };
 export default async function PaginaPedidos() {
   if (!configSupabase()) return null; // o layout mostra o aviso
   const [loja, inicial] = await Promise.all([exigirLoja(), buscarPedidosDaLoja()]);
-  return <PainelPedidos lojaId={loja.id} inicial={inicial} />;
+  return <PainelPedidos lojaId={loja.id} nomeLoja={loja.nome} inicial={inicial} />;
 }

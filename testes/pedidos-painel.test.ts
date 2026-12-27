@@ -470,7 +470,10 @@ describe("endereço de entrega no painel", () => {
         createElement(CartaoPedido, { pedido, agora: 0, aoAbrir: nada, aoMudar: nada }),
       ),
       detalhes: renderToStaticMarkup(
-        createElement(DetalhesPedido, { pedido, erro: "", aoCancelar: nada, aoFechar: nada }),
+        createElement(DetalhesPedido, {
+          ...{ pedido, nomeLoja: "X-Tudo", erro: "" },
+          ...{ aoMudar: nada, aoCancelar: nada, aoFechar: nada },
+        }),
       ),
     };
   };
@@ -552,7 +555,9 @@ describe("cupom do pedido, no cartão e na janela", () => {
     linhasDe(
       createElement(DetalhesPedido, {
         pedido: pedido(dados),
+        nomeLoja: "X-Tudo",
         erro,
+        aoMudar: () => {},
         aoCancelar: async () => {},
         aoFechar: () => {},
       }),
@@ -609,7 +614,7 @@ describe("cupom do pedido, no cartão e na janela", () => {
       "Pedido recebido",
       "Pago em|25/12/2026, 22:30",
       "Cliente|Ana",
-      "Telefone|(11) 91234-5678",
+      "WhatsApp|(11) 91234-5678",
       "Tipo|Entrega",
       "ENTREGAR EM",
       "Rua das Flores, 123 - Centro",
@@ -622,6 +627,7 @@ describe("cupom do pedido, no cartão e na janela", () => {
       "Subtotal|R$ 1.234,56",
       "Taxa de entrega|R$ 5,50",
       "TOTAL|R$ 1.240,06",
+      "Começar preparo",
       "Fechar",
       "Cancelar pedido",
     ]);

@@ -199,7 +199,9 @@ const detalhes = (dados: object) =>
   renderToStaticMarkup(
     createElement(DetalhesPedido, {
       pedido: pedidoCom(dados),
+      nomeLoja: "X-Tudo",
       erro: "",
+      aoMudar: nada,
       aoCancelar: nada,
       aoFechar: nada,
     }),
