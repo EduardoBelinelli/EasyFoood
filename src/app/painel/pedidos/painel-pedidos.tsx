@@ -118,6 +118,7 @@ export function PainelPedidos({ lojaId, inicial }: Props) {
         setAbertoId(pedido.id);
       }}
       aoMudar={(para) => mudar(pedido, para)}
+      aoGravar={async () => aoVivo.current?.atualizar(true)}
     />
   );
 

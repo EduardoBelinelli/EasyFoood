@@ -12,9 +12,11 @@ type Props = {
   agora: number;
   aoAbrir: () => void;
   aoMudar: (para: Etapa) => Promise<void>;
+  /** Traz a lista de novo, depois de gravar o entregador. */
+  aoGravar?: () => Promise<void>;
 };
 
-export function CartaoPedido({ pedido, agora, aoAbrir, aoMudar }: Props) {
+export function CartaoPedido({ pedido, agora, aoAbrir, aoMudar, aoGravar }: Props) {
   const [salvando, iniciar] = useTransition();
   const passo = proximoPasso(pedido);
 
@@ -34,6 +36,9 @@ export function CartaoPedido({ pedido, agora, aoAbrir, aoMudar }: Props) {
         {pedido.entrega_bairro && (
           <Linha rotulo="Bairro">{pedido.entrega_bairro}</Linha>
         )}
+        {pedido.entregador_nome && (
+          <Linha rotulo="Entregador">{pedido.entregador_nome}</Linha>
+        )}
         <Linha rotulo="Pago">{haQuantoTempo(pedido.pago_em, agora)}</Linha>
         <span className={TRACEJADO} />
         <ItensDoCupom pedido={pedido} />
@@ -48,9 +53,10 @@ export function CartaoPedido({ pedido, agora, aoAbrir, aoMudar }: Props) {
       </button>
       {passo && (
         <div className="mx-2 mt-3 flex flex-col gap-2 border-t border-dashed border-stone-500 pt-3 [&>button]:relative">
-          {pedido.tipo === "entrega" && pedido.status === "pronto" && (
-            <ChamarEntregador pedido={pedido} />
-          )}
+          {pedido.tipo === "entrega" &&
+            (pedido.status === "pronto" || pedido.status === "saiu_para_entrega") && (
+              <ChamarEntregador pedido={pedido} aoGravar={aoGravar} />
+            )}
           <button
             type="button"
             className="botao w-full"

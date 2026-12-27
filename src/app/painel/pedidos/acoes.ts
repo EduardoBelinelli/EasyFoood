@@ -7,7 +7,7 @@ import type { Entregador } from "@/lib/entregadores";
 import { tiposDoPasso, type Etapa } from "@/lib/etapas";
 import { criarClienteServidor } from "@/lib/supabase/servidor";
 import { ERRO_SALVAR } from "../loja/mensagens";
-import { ERRO_ENTREGADORES } from "./mensagens";
+import { ERRO_ENTREGADOR_EXCLUIDO, ERRO_ENTREGADORES } from "./mensagens";
 
 /**
  * "de" é a etapa que estava na tela: se já não for a do banco, nada é gravado. O
@@ -45,6 +45,60 @@ export async function mudarEtapa(
   return { ok: true };
 }
 
+/**
+ * O navegador manda só o id: o nome gravado vem do banco. Null tira o entregador. Não
+ * muda a etapa do pedido.
+ */
+export async function escolherEntregador(
+  pedidoId: string,
+  entregadorId: string | null,
+): Promise<{ ok: true } | { ok: false; erro: string }> {
+  const loja = await exigirLoja();
+  if (!idValido(pedidoId) || (entregadorId !== null && !idValido(entregadorId))) {
+    return { ok: false, erro: ERRO_SALVAR };
+  }
+
+  const supabase = await criarClienteServidor();
+  let escolhido: { id: string; nome: string } | null = null;
+  if (entregadorId !== null) {
+    const { data, error } = await supabase
+      .from("entregadores")
+      .select("id, nome")
+      .eq("id", entregadorId)
+      .eq("loja_id", loja.id)
+      .maybeSingle<{ id: string; nome: string }>();
+    if (error) {
+      console.error("Falha ao ler o entregador:", error.code, error.message);
+      return { ok: false, erro: ERRO_SALVAR };
+    }
+    if (!data) return { ok: false, erro: ERRO_ENTREGADOR_EXCLUIDO };
+    escolhido = data;
+  }
+
+  const { data, error } = await supabase
+    .from("pedidos")
+    .update({
+      entregador_id: escolhido?.id ?? null,
+      entregador_nome: escolhido?.nome ?? null,
+    })
+    .eq("id", pedidoId)
+    .eq("loja_id", loja.id)
+    .eq("tipo", "entrega")
+    .eq("pagamento_status", "pago")
+    .in("status", ["pronto", "saiu_para_entrega"] satisfies Etapa[])
+    .select("id");
+  if (error) {
+    // 23503: o entregador foi excluído depois da leitura acima.
+    if (error.code === "23503") return { ok: false, erro: ERRO_ENTREGADOR_EXCLUIDO };
+    console.error("Falha ao gravar o entregador:", error.code, error.message);
+    return { ok: false, erro: ERRO_SALVAR };
+  }
+  if (data.length === 0) {
+    return { ok: false, erro: "Este pedido já foi atualizado." };
+  }
+  return { ok: true };
+}
+
 export type ParaChamar = {
   loja: { nome: string; endereco: string };
   entregadores: Entregador[];
@@ -52,7 +106,7 @@ export type ParaChamar = {
   podeCadastrar: boolean;
 };
 
-/** O que a janela "Chamar entregador" precisa, sempre da loja do login. */
+/** O que a janela do entregador precisa, sempre da loja do login. */
 export async function buscarParaChamar(): Promise<
   { ok: true; dados: ParaChamar } | { ok: false; erro: string }
 > {

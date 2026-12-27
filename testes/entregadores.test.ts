@@ -275,8 +275,8 @@ describe("chamar entregador", () => {
   it.each([
     ["entrega", "novo", ["Começar preparo"]],
     ["entrega", "em_preparo", ["Marcar como pronto"]],
-    ["entrega", "pronto", ["Chamar entregador", "Saiu para entrega"]],
-    ["entrega", "saiu_para_entrega", ["Marcar como entregue"]],
+    ["entrega", "pronto", ["Escolher entregador", "Saiu para entrega"]],
+    ["entrega", "saiu_para_entrega", ["Escolher entregador", "Marcar como entregue"]],
     ["entrega", "concluido", []],
     ["retirada", "novo", ["Começar preparo"]],
     ["retirada", "em_preparo", ["Marcar como pronto"]],

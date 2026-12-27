@@ -49,6 +49,9 @@ export function DetalhesPedido({ pedido, erro, aoCancelar, aoFechar }: Props) {
         <Linha rotulo="Tipo">
           {pedido.tipo === "entrega" ? "Entrega" : "Retirada"}
         </Linha>
+        {pedido.entregador_nome && (
+          <Linha rotulo="Entregador">{pedido.entregador_nome}</Linha>
+        )}
         {pedido.tipo === "entrega" && (
           <>
             <span className={TRACEJADO} />
