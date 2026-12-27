@@ -125,8 +125,9 @@ export function LojaCliente({ cardapio, conta }: Props) {
         ) : (
           <div className="lg:grid lg:grid-cols-[minmax(0,1fr)_22rem] lg:gap-6">
             <div ref={lista}>
-              {/* No celular, só as categorias ficam presas no alto. */}
-              <div className="contents md:sticky md:top-0 md:z-10 md:flex md:gap-4 md:border-b md:border-stone-200 md:bg-stone-100 md:py-2">
+              {/* No celular, só as categorias ficam presas no alto. "z-1": acima dos
+                  produtos e abaixo do menu e do botão do carrinho, que são "z-10". */}
+              <div className="contents md:sticky md:top-0 md:z-1 md:flex md:gap-4 md:border-b md:border-stone-200 md:bg-stone-100 md:py-2">
                 <input
                   type="search"
                   aria-label="Busque por um produto"
@@ -141,7 +142,7 @@ export function LojaCliente({ cardapio, conta }: Props) {
                   ref={faixa}
                   role="group"
                   aria-label="Categorias"
-                  className="sticky top-0 z-10 -mx-4 flex gap-2 overflow-x-auto border-b border-stone-200 bg-stone-100 px-4 py-2 md:static md:mx-0 md:min-w-0 md:border-b-0 md:p-0"
+                  className="sticky top-0 z-1 -mx-4 flex gap-2 overflow-x-auto border-b border-stone-200 bg-stone-100 px-4 py-2 md:static md:mx-0 md:min-w-0 md:border-b-0 md:p-0"
                 >
                   {[{ id: null, nome: "Todos" }, ...categorias].map(({ id, nome }) => (
                     <button

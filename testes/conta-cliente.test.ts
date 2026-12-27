@@ -228,6 +228,7 @@ function tentarEntrar({ p_loja_id, p_telefone }: Linha) {
   return { data: { id, usuario, senha_hash, sessao }, error: null };
 }
 
+let ultimoUso = 0;
 /** O mesmo que a função do sql/016, que é testada à parte num banco de verdade. */
 function usarEndereco(p: Linha) {
   if (falhas.has("usar_endereco")) {
@@ -239,7 +240,8 @@ function usarEndereco(p: Linha) {
   const meus = todos.filter(
     (e) => e.loja_id === p.p_loja_id && e.cliente_id === p.p_cliente_id,
   );
-  const usado_em = todos.length + 1000 + Date.now();
+  // Nunca repete: dois usos podem cair no mesmo milissegundo.
+  const usado_em = (ultimoUso = Math.max(ultimoUso + 1, Date.now()));
   const achado = meus.find(
     (e) =>
       e.bairro_id === p.p_bairro_id && igual(e.rua, p.p_rua) && igual(e.numero, p.p_numero),

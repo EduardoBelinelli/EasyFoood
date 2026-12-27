@@ -9,6 +9,7 @@ import {
   useTransition,
   type ReactNode,
 } from "react";
+import { buscarPedidos } from "@/lib/busca-pedidos";
 import { colunaDoPedido, COLUNAS, type Coluna, type Etapa } from "@/lib/etapas";
 import { acompanharPedidos, type Conexao } from "@/lib/pedidos-ao-vivo";
 import type { ListaPedidos, PedidoPainel } from "@/lib/pedidos-painel";
@@ -21,6 +22,7 @@ import {
   type Tela,
 } from "@/lib/tela-de-pedidos";
 import { MINUTOS_PARA_URGENCIA, pedidosUrgentes } from "@/lib/urgencia";
+import { linkDaRetirada } from "@/lib/whatsapp";
 import { ERRO_SALVAR } from "../loja/mensagens";
 import { mudarEtapa } from "./acoes";
 import { CartaoPedido } from "./cartao-pedido";
@@ -76,6 +78,8 @@ export function PainelPedidos({ lojaId, nomeLoja, inicial }: Props) {
   );
   const [conexao, setConexao] = useState<Conexao>("conectando");
   const [aba, setAba] = useState<Coluna | "urgencia" | "finalizados">("novo");
+  const [busca, setBusca] = useState("");
+  const campoBusca = useRef<HTMLInputElement>(null);
   const [abertoId, setAbertoId] = useState<string | null>(null);
   // Uma por pedido: o aviso de um não esconde o do outro.
   const [falhas, setFalhas] = useState<Falha[]>([]);
@@ -124,6 +128,8 @@ export function PainelPedidos({ lojaId, nomeLoja, inicial }: Props) {
   const aberto = pedidos.find(({ id }) => id === abertoId);
   const vendoFinalizados = aba === "finalizados";
   const vendoUrgentes = aba === "urgencia";
+  const buscando = busca.trim() !== "";
+  const achados = buscando ? buscarPedidos(pedidos, busca) : [];
 
   useEffect(() => {
     document.title = novos > 0 ? `(${novos}) Pedidos` : "Pedidos";
@@ -149,9 +155,11 @@ export function PainelPedidos({ lojaId, nomeLoja, inicial }: Props) {
     });
   }
 
-  /** O próximo passo, no cartão e na janela. */
+  /** O próximo passo, no cartão e na janela, que fecha sem esperar a gravação. */
   function avancar(pedido: PedidoPainel, para: Etapa) {
-    if (tela.aceitaToque()) mudar(pedido, para);
+    if (!tela.aceitaToque()) return;
+    mudar(pedido, para);
+    setAbertoId(null);
   }
 
   const cartao = (pedido: PedidoPainel) => (
@@ -160,7 +168,10 @@ export function PainelPedidos({ lojaId, nomeLoja, inicial }: Props) {
       pedido={pedido}
       agora={agora}
       salvando={salvando.includes(pedido.id)}
-      urgente={vendoUrgentes}
+      urgente={urgentes.includes(pedido)}
+      comEtapa={vendoUrgentes || buscando}
+      linkAvisar={linkDaRetirada(pedido, nomeLoja)}
+      aceitaToque={tela.aceitaToque}
       aoAbrir={() => {
         setFalhas([]);
         setAbertoId(pedido.id);
@@ -174,13 +185,29 @@ export function PainelPedidos({ lojaId, nomeLoja, inicial }: Props) {
   );
 
   return (
-    <div data-tela-larga>
-      <div className="mb-4 flex min-h-11 flex-wrap items-center justify-between gap-2">
-        <h1 className="text-2xl font-bold">Pedidos</h1>
+    <div
+      data-tela-larga
+      // O layout pinta o fundo de vermelho. Sem urgência, seria alarme falso.
+      data-urgencia={(vendoUrgentes && urgentes.length > 0 && !buscando) || undefined}
+      className="group"
+    >
+      <div className="mb-4 flex min-h-11 flex-wrap items-center gap-x-4 gap-y-2">
+        <h1 className="text-2xl font-bold group-data-urgencia:text-white">Pedidos</h1>
+        <input
+          ref={campoBusca}
+          type="search"
+          aria-label="Buscar por número ou nome"
+          placeholder="Buscar por número ou nome"
+          autoComplete="off"
+          enterKeyHint="search"
+          className="campo w-auto min-w-48 flex-1 placeholder:text-sm placeholder:text-stone-600 group-data-urgencia:focus-visible:outline-white sm:max-w-xs"
+          value={busca}
+          onChange={(e) => setBusca(e.target.value)}
+        />
         {!comSom && (
           <button
             type="button"
-            className="botao-leve border border-stone-400"
+            className="botao-leve ml-auto border border-stone-400 group-data-urgencia:bg-white group-data-urgencia:focus-visible:outline-white"
             onClick={() => void ativarSom()}
           >
             Ativar som
@@ -198,19 +225,19 @@ export function PainelPedidos({ lojaId, nomeLoja, inicial }: Props) {
 
       <div role="group" aria-label="Etapas" className="-mx-4 mb-4 flex gap-1 overflow-x-auto px-4 py-1 md:mx-0 md:px-1">
         <Aba
-          className="hidden xl:block"
-          atual={!vendoFinalizados && !vendoUrgentes}
-          aoTocar={() => setAba("novo")}
-        >
-          Em andamento
-        </Aba>
-        <Aba
           className="grow xl:grow-0"
           atual={vendoUrgentes}
           alerta={urgentes.length > 0}
           aoTocar={() => setAba("urgencia")}
         >
           Urgência ({urgentes.length})
+        </Aba>
+        <Aba
+          className="hidden xl:block"
+          atual={!vendoFinalizados && !vendoUrgentes}
+          aoTocar={() => setAba("novo")}
+        >
+          Em andamento
         </Aba>
         {COLUNAS.map(({ coluna, titulo }) => (
           <Aba
@@ -231,7 +258,28 @@ export function PainelPedidos({ lojaId, nomeLoja, inicial }: Props) {
         </Aba>
       </div>
 
-      {vendoFinalizados ? (
+      <div role="status">
+        {buscando && achados.length === 0 && (
+          <div className="cartao flex flex-col items-start gap-2">
+            <p className="wrap-anywhere">
+              Nenhum pedido encontrado para “{busca.trim()}”.
+            </p>
+            <button
+              type="button"
+              className="botao"
+              onClick={() => {
+                setBusca("");
+                campoBusca.current?.focus();
+              }}
+            >
+              Limpar busca
+            </button>
+          </div>
+        )}
+      </div>
+      {buscando ? (
+        <ul className="grid gap-3 lg:grid-cols-3">{achados.map(cartao)}</ul>
+      ) : vendoFinalizados ? (
         finalizados.length === 0 ? (
           <p className="cartao text-stone-600">Nenhum pedido finalizado hoje.</p>
         ) : (
@@ -334,8 +382,16 @@ function Aba({
       aria-pressed={atual}
       onClick={aoTocar}
       className={`min-h-11 shrink-0 rounded-lg px-3 py-2 text-sm font-semibold whitespace-nowrap xl:px-4 xl:text-base ${className} ${
-        atual ? "bg-destaque-claro" : "hover:bg-stone-100"
-      } ${alerta ? "text-red-700" : atual ? "text-destaque" : "text-stone-700"}`}
+        atual
+          ? "bg-destaque-claro"
+          : "hover:bg-stone-100 group-data-urgencia:hover:bg-red-900"
+      } ${
+        alerta
+          ? "text-red-700"
+          : atual
+            ? "text-destaque"
+            : "text-stone-700 group-data-urgencia:text-white"
+      } group-data-urgencia:focus-visible:outline-white`}
     >
       {children}
     </button>

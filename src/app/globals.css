@@ -46,6 +46,9 @@
   .cupom {
     @apply relative isolate px-2 py-4;
     --papel: #fffefa;
+    &[data-urgente] {
+      --papel: #ffd9d6;
+    }
 
     &::before {
       content: "";
@@ -60,6 +63,9 @@
     @media (hover: hover) {
       &:has(> button:hover) {
         --papel: #f8f6ef;
+      }
+      &[data-urgente]:has(> button:hover) {
+        --papel: #ffc9c5;
       }
     }
   }

@@ -24,7 +24,7 @@ export function filtrarCardapio(
   return marcada ? categorias.filter(({ id }) => id === marcada) : categorias;
 }
 
-const simplificar = (texto: string) => semAcento(texto).toLowerCase().trim();
+export const simplificar = (texto: string) => semAcento(texto).toLowerCase().trim();
 
 /** Procura no nome e na descrição, e deixa de fora a categoria sem resultado. */
 export function filtrarCategorias(

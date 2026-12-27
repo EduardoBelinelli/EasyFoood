@@ -1,5 +1,7 @@
 import { centavosParaTexto } from "./dinheiro";
+import { colunaDoPedido } from "./etapas";
 import type { PedidoPainel } from "./pedidos-painel";
+import { normalizarTelefone } from "./telefone";
 
 /** Número com DDD e sem o 55. A mensagem abre pronta: quem envia é a pessoa. */
 export function linkWhatsApp(numero: string, mensagem: string): string {
@@ -30,6 +32,16 @@ export function mensagemDaEntrega(
 
 export function mensagemAoCliente(pedido: PedidoPainel, nomeLoja: string): string {
   return `Olá, ${pedido.cliente_nome.trim()}! Aqui é da ${nomeLoja}, sobre o seu pedido nº ${pedido.numero}.`;
+}
+
+/** Para avisar que o pedido espera na coluna Retirada. Null fora dela ou sem telefone que sirva. */
+export function linkDaRetirada(pedido: PedidoPainel, nomeLoja: string): string | null {
+  const telefone = normalizarTelefone(pedido.cliente_telefone);
+  if (!telefone || colunaDoPedido(pedido) !== "retirada") return null;
+  return linkWhatsApp(
+    telefone,
+    `Olá, ${pedido.cliente_nome.trim()}! Aqui é da ${nomeLoja}. Seu pedido nº ${pedido.numero} está pronto para retirada.`,
+  );
 }
 
 export function mensagemDoComprovante(numero: number, totalCentavos: number): string {

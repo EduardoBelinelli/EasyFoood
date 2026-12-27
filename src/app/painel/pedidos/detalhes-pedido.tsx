@@ -16,7 +16,7 @@ type Props = {
   erro: string;
   /** Enquanto uma etapa deste pedido está sendo gravada. */
   salvando?: boolean;
-  /** Falso logo depois de uma mudança de etapa. */
+  /** Falso logo depois de cancelar. */
   aceitaToque?: () => boolean;
   aoMudar: (para: Etapa) => void;
   aoCancelar: () => void;
@@ -37,7 +37,7 @@ export function DetalhesPedido({
   const passo = proximoPasso(pedido);
   const telefone = normalizarTelefone(pedido.cliente_telefone);
 
-  // No último passo, o botão que estava com o foco some: o foco vai para "Fechar".
+  // Ao cancelar, o botão que estava com o foco some: o foco vai para "Fechar".
   const botaoFechar = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     if (document.activeElement === document.body) botaoFechar.current?.focus();
@@ -101,18 +101,11 @@ export function DetalhesPedido({
           </p>
         )}
         {passo && (
-          // Com "disabled", o navegador tiraria o foco daqui a cada passo.
           <button
             type="button"
-            className="botao aria-disabled:cursor-not-allowed aria-disabled:opacity-60"
-            aria-disabled={salvando}
-            onClick={() => {
-              if (!salvando) aoMudar(passo.para);
-            }}
-            onKeyDown={(e) => {
-              // Enter segurado não avança um passo atrás do outro.
-              if (e.repeat && e.key === "Enter") e.preventDefault();
-            }}
+            className="botao"
+            disabled={salvando}
+            onClick={() => aoMudar(passo.para)}
           >
             {passo.botao}
           </button>
@@ -122,8 +115,8 @@ export function DetalhesPedido({
           type="button"
           className="botao-leve border border-stone-400"
           onClick={() => {
-            // No último passo, "Fechar" toma o lugar do botão tocado: o segundo toque de
-            // um toque duplo não pode fechar a janela.
+            // Ao cancelar, "Fechar" muda de lugar: o segundo toque de um toque duplo não
+            // pode fechar a janela.
             if (passo || aceitaToque()) aoFechar();
           }}
         >
