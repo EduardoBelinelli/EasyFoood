@@ -5,6 +5,7 @@ import { buscarEntregadores } from "@/lib/dados-entregadores";
 import { buscarFuncionario } from "@/lib/dados-funcionarios";
 import { configSupabase } from "@/lib/supabase/config";
 import { criarClienteServidor } from "@/lib/supabase/servidor";
+import { AcessoEncerrado } from "../acesso-encerrado";
 import { Aparencia } from "./aparencia";
 import { BairrosEntrega } from "./bairros";
 import { Entregadores } from "./entregadores";
@@ -15,14 +16,7 @@ export const metadata: Metadata = { title: "Loja" };
 
 export default async function PaginaLoja() {
   if (!configSupabase()) return null; // o layout mostra o aviso
-  // O botão "Sair" fica no cabeçalho.
-  if (await acessoEncerrado()) {
-    return (
-      <h1 className="cartao text-lg font-semibold">
-        Seu acesso foi encerrado. Fale com o dono da lanchonete.
-      </h1>
-    );
-  }
+  if (await acessoEncerrado()) return <AcessoEncerrado />;
   const loja = await buscarLojaDoDono(); // também exige o login
   const [bairros, entregadores, funcionario] = await Promise.all([
     loja?.aceita_entrega ? buscarBairros(loja.id) : null,

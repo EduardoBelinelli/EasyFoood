@@ -56,6 +56,7 @@ describe("menu do painel", () => {
     ["/painel/cardapio", "Cardápio"],
     ["/painel/cupons", "Cupons"],
     ["/painel/loja", "Loja"],
+    ["/painel/perfil", "Perfil"],
   ])("em %s, só %s está marcado, e todos têm nome", (caminho, atual) => {
     tela.caminho = caminho;
     expect(desenhar(createElement(MenuPainel))).toEqual(
@@ -65,6 +66,7 @@ describe("menu do painel", () => {
         "Cardápio /painel/cardapio",
         "Cupons /painel/cupons",
         "Loja /painel/loja",
+        "Perfil /painel/perfil",
       ].map((item) => (item.startsWith(`${atual} `) ? `*${item}` : item)),
     );
   });
@@ -77,6 +79,7 @@ describe("menu do painel", () => {
       "Cardápio",
       "Cupons",
       "Loja",
+      "Perfil",
     ]);
   });
 });

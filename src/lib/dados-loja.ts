@@ -1,3 +1,4 @@
+import { mascararCep, numerosDoCep, TAMANHOS, type LugarDoCep } from "./cep";
 import { textoParaCentavos } from "./dinheiro";
 import { slugValido } from "./slug";
 
@@ -6,7 +7,11 @@ export type DigitadoLoja = {
   nome: string;
   slug: string;
   telefone: string;
-  endereco: string;
+  cep: string;
+  numero: string;
+  /** A rua e o bairro só valem se o CEP não trouxer os dele. */
+  rua: string;
+  bairro: string;
   aceitaEntrega: boolean;
   pedidoMinimo: string;
 };
@@ -18,14 +23,17 @@ type DadosLoja = {
   nome: string;
   slug: string;
   telefone: string;
-  endereco: string;
   aceita_entrega: boolean;
   /** Sem entrega, não vem: o mínimo que já estava gravado continua. */
   pedido_minimo_centavos?: number;
 };
 
+/** O que a pessoa informou do endereço. O resto vem do CEP. */
+type EnderecoDigitado = { cep: string; numero: string; rua: string; bairro: string };
+
 type ResultadoValidacao =
-  | { ok: true; dados: DadosLoja }
+  /** Endereço null: o CEP ficou vazio. */
+  | { ok: true; dados: DadosLoja; endereco: EnderecoDigitado | null }
   | { ok: false; erros: ErrosLoja };
 
 /** Recebe Partial e confere os tipos porque a ação do servidor pode ser chamada por fora da tela. */
@@ -38,7 +46,10 @@ export function validarDadosLoja(
   const nome = texto(digitado?.nome);
   const slug = texto(digitado?.slug);
   const telefone = texto(digitado?.telefone);
-  const endereco = texto(digitado?.endereco);
+  const cep = texto(digitado?.cep);
+  const numero = texto(digitado?.numero);
+  const rua = texto(digitado?.rua);
+  const bairro = texto(digitado?.bairro);
   const aceitaEntrega = digitado?.aceitaEntrega === true;
   const erros: ErrosLoja = {};
 
@@ -57,7 +68,18 @@ export function validarDadosLoja(
     }
   }
 
-  if (endereco.length > 200) erros.endereco = "Use no máximo 200 letras.";
+  // Sem CEP, os outros campos do endereço não aparecem na tela.
+  if (cep) {
+    if (!/^\d{5}-?\d{3}$/.test(cep)) erros.cep = "Escreva o CEP com 8 números.";
+    if (!numero) erros.numero = "Escreva o número. Se não tiver, escreva s/n.";
+    else if (numero.length > 20) erros.numero = "Use no máximo 20 letras.";
+    for (const [campo, valor] of Object.entries({ rua, bairro })) {
+      const maximo = TAMANHOS[campo as "rua" | "bairro"];
+      if (valor.length > maximo) {
+        erros[campo as "rua" | "bairro"] = `Use no máximo ${maximo} letras.`;
+      }
+    }
+  }
 
   // Sem entrega, o pedido mínimo não aparece na tela. Vazio quer dizer sem mínimo.
   const minimo = aceitaEntrega ? texto(digitado?.pedidoMinimo) : "";
@@ -73,9 +95,46 @@ export function validarDadosLoja(
       nome,
       slug,
       telefone,
-      endereco,
       aceita_entrega: aceitaEntrega,
       ...(aceitaEntrega && { pedido_minimo_centavos: centavos }),
     },
+    endereco: cep ? { cep: numerosDoCep(cep), numero, rua, bairro } : null,
+  };
+}
+
+/** As colunas do endereço (sql/019). O texto é o que todo o sistema mostra. */
+export type ColunasDoEndereco = {
+  endereco: string;
+  cep: string;
+  endereco_rua: string;
+  endereco_numero: string;
+  endereco_bairro: string;
+  endereco_cidade: string;
+  endereco_estado: string;
+};
+
+export const SEM_ENDERECO: ColunasDoEndereco = {
+  ...{ endereco: "", cep: "", endereco_rua: "", endereco_numero: "" },
+  ...{ endereco_bairro: "", endereco_cidade: "", endereco_estado: "" },
+};
+
+const TAMANHO_DO_ENDERECO = 200;
+
+/** "Av. Central, 100 - Centro, São Paulo - SP, 01001-000". */
+export function montarEndereco(
+  cep: string,
+  numero: string,
+  { rua, bairro, cidade, estado }: LugarDoCep,
+): ColunasDoEndereco {
+  const fim = `, ${numero}${bairro && ` - ${bairro}`}, ${cidade} - ${estado}, ${mascararCep(cep)}`;
+  return {
+    // Se não couber, corta a rua: ela é a maior parte, e o CEP continua dizendo qual é.
+    endereco: rua.slice(0, TAMANHO_DO_ENDERECO - fim.length) + fim,
+    cep,
+    endereco_rua: rua,
+    endereco_numero: numero,
+    endereco_bairro: bairro,
+    endereco_cidade: cidade,
+    endereco_estado: estado,
   };
 }

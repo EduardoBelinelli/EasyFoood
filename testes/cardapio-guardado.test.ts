@@ -170,7 +170,8 @@ const grupo = {
   opcoes: [{ id: null, nome: "Bacon", preco: "" }],
 };
 const dadosLoja = {
-  ...{ nome: "X-Tudo", slug: "x-tudo", telefone: "", endereco: "" },
+  ...{ nome: "X-Tudo", slug: "x-tudo", telefone: "" },
+  ...{ cep: "", numero: "", rua: "", bairro: "" },
   ...{ aceitaEntrega: false, pedidoMinimo: "" },
 };
 

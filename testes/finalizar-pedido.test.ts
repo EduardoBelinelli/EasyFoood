@@ -67,9 +67,22 @@ function abrirLoja(mudanca: Partial<CardapioCliente> = {}, conta?: ContaNoPedido
   };
   const tocar = (tipo: unknown, funcao: string, ...valores: unknown[]) =>
     (achar(tipo)!.props[funcao] as (...valores: unknown[]) => void)(...valores);
+  /** Abre "Finalizar pedido" à parte e faz algo num elemento dela. */
+  const naJanela = (serve: (e: Elemento) => boolean, funcao: string, qual = 0) => {
+    const elemento = achar(Finalizar)!;
+    const guardadas = memoria.vagas;
+    Object.assign(memoria, { vagas: [], vez: 0 });
+    const tela = Finalizar(elemento.props as Parameters<typeof Finalizar>[0]);
+    memoria.vagas = guardadas;
+    (todos(tela).filter(serve)[qual].props[funcao] as () => void)();
+  };
   return {
     achar,
     tocar,
+    tocarMais: () =>
+      naJanela((e) => e.props["aria-label"] === "Usar outro endereço", "onClick"),
+    escolherFavorito: (qual: number) =>
+      naJanela((e) => e.props.name === "endereco", "onChange", qual),
     finalizar() {
       const elemento = achar(Finalizar)!;
       const guardadas = memoria.vagas;
@@ -190,14 +203,27 @@ describe("nome e endereços de quem tem conta", () => {
   const LIMITE =
     "Você já tem 5 endereços favoritos. Remova um em Perfil para salvar outro.";
 
-  it("o nome da conta vem preenchido, e o digitado não é apagado", () => {
-    const loja = abrir(conta());
-    expect(loja.finalizar()).toContain('value="Ana"');
+  const campoNome = (html: string) =>
+    html.match(/>Seu nome<\/label><input([^>]*)>/)![1];
+
+  it("conta com nome: só para leitura, e é ele que vai no pedido", () => {
+    const loja = abrir(conta(favorito(1)));
+    expect(campoNome(loja.finalizar())).toMatch(/readOnly="".*value="Ana"|value="Ana".*readOnly=""/);
+    loja.tocar(Finalizar, "aoMudar", { nome: "Bia" });
+    expect(campoNome(loja.finalizar())).toContain('value="Ana"');
+    expect(loja.enviar().pedido).toMatchObject({ nome: "Ana" });
+  });
+
+  it.each<[string, ContaNoPedido | undefined]>([
+    ["sem conta", undefined],
+    ["conta sem nome", { ...conta(), nome: null }],
+  ])("%s: o nome é digitado, e não é apagado", (_nome, de) => {
+    const loja = abrir(de);
+    expect(campoNome(loja.finalizar())).not.toMatch(/readOnly|Ana/);
     loja.tocar(Finalizar, "aoMudar", { nome: "Bia" });
     loja.tocar(Finalizar, "aoVoltar");
     loja.tocar(Carrinho, "aoContinuar");
-    expect(loja.finalizar()).toContain('value="Bia"');
-    expect(abrir({ ...conta(), nome: null }).finalizar()).not.toContain('value="Ana"');
+    expect(campoNome(loja.finalizar())).toContain('value="Bia"');
   });
 
   it("sem conta: sem lista e sem a caixa", () => {
@@ -236,7 +262,7 @@ describe("nome e endereços de quem tem conta", () => {
   it("o último usado já vem escolhido, com a taxa no total e sem os campos", () => {
     const loja = abrir(conta(favorito(1, 2), favorito(2)));
     const html = loja.finalizar();
-    expect(lista(html)).toEqual(["Rua 1, 10 - Jardim*", "Rua 2, 20 - Centro", "Outro endereço"]);
+    expect(lista(html)).toEqual(["Rua 1, 10 - Jardim*", "Rua 2, 20 - Centro"]);
     expect(html).toContain("Ponto de referência: portão azul");
     expect(html).toContain("53,00"); // 45,00 e a taxa de 8,00
     expect(temCampos(html)).toBe(false);
@@ -251,46 +277,85 @@ describe("nome e endereços de quem tem conta", () => {
     });
   });
 
-  it("a escolha sobrevive a uma ida ao carrinho; Outro endereço vem vazio", () => {
+  /** Aberto ou fechado; undefined sem o botão. */
+  const mais = (html: string) =>
+    html.match(/aria-label="Usar outro endereço" aria-expanded="(true|false)"/)?.[1];
+
+  it("a escolha sobrevive a uma ida ao carrinho; o botão de mais abre os campos vazios", () => {
     const loja = abrir(conta(favorito(1), favorito(2)));
     loja.tocar(Finalizar, "aoMudar", { favorito: id(102) });
     loja.tocar(Finalizar, "aoVoltar");
     loja.tocar(Carrinho, "aoContinuar");
     expect(lista(loja.finalizar())[1]).toBe("Rua 2, 20 - Centro*");
-    loja.tocar(Finalizar, "aoMudar", { favorito: "outro" });
+    expect(mais(loja.finalizar())).toBe("false");
+    loja.tocarMais();
     const html = loja.finalizar();
-    expect(lista(html).at(-1)).toBe("Outro endereço*");
+    expect(lista(html)).toEqual(["Rua 1, 10 - Centro", "Rua 2, 20 - Centro"]);
+    expect(mais(html)).toBe("true");
     expect(temCampos(html)).toBe(true);
+    // O CEP é o primeiro campo do endereço novo.
+    expect(html.indexOf("CEP (opcional)")).toBeLessThan(html.indexOf(">Bairro</label>"));
     expect(html).not.toContain('value="Rua');
     expect(html).toContain(CAIXA);
+  });
+
+  it("o botão de mais, de novo, volta ao favorito que estava marcado", () => {
+    const loja = abrir(conta(favorito(1), favorito(2)));
+    loja.tocar(Finalizar, "aoMudar", { favorito: id(102) });
+    loja.tocarMais();
+    loja.tocarMais();
+    expect(lista(loja.finalizar())).toEqual(["Rua 1, 10 - Centro", "Rua 2, 20 - Centro*"]);
+    expect(temCampos(loja.finalizar())).toBe(false);
+  });
+
+  it("escolher um favorito esconde os campos sem apagar o que foi digitado", () => {
+    const loja = abrir(conta(favorito(1), favorito(2)));
+    loja.tocarMais();
+    loja.tocar(Finalizar, "aoMudar", { cep: "01001-000", rua: "Rua Nova", numero: "7" });
+    loja.escolherFavorito(1);
+    expect(lista(loja.finalizar())[1]).toBe("Rua 2, 20 - Centro*");
+    expect(temCampos(loja.finalizar())).toBe(false);
+    loja.tocarMais();
+    expect(loja.finalizar()).toContain('value="Rua Nova"');
+    expect(loja.finalizar()).toContain('value="01001-000"');
+  });
+
+  it("o CEP não vai no pedido", () => {
+    const loja = abrir(conta());
+    const digitado = { bairroId: id(1), rua: "Rua Nova", numero: "7", cep: "01001-000" };
+    loja.tocar(Finalizar, "aoMudar", { ...digitado, sobreCep: "São Paulo - SP" });
+    const { pedido } = loja.enviar();
+    expect(pedido).toMatchObject({ rua: "Rua Nova" });
+    expect(JSON.stringify(pedido)).not.toMatch(/cep|01001|São Paulo/i);
   });
 
   it("bairro pausado: desativado, e a escolha passa para o próximo que serve", () => {
     const loja = abrir(conta(favorito(1, 3), favorito(2)));
     const html = loja.finalizar();
-    expect(lista(html)).toEqual(["Rua 1, 10 - Praia!", "Rua 2, 20 - Centro*", "Outro endereço"]);
+    expect(lista(html)).toEqual(["Rua 1, 10 - Praia!", "Rua 2, 20 - Centro*"]);
     expect(html.match(/A loja não está entregando neste bairro\./g)).toHaveLength(1);
     // Pausado depois de escolhido.
     loja.tocar(Finalizar, "aoMudar", { favorito: id(101) });
     expect(lista(loja.finalizar())[1]).toBe("Rua 2, 20 - Centro*");
   });
 
-  it("se nenhum serve, fica em Outro endereço, com os campos", () => {
+  it("se nenhum serve, os campos já vêm abertos, sem o botão de mais", () => {
     const html = abrir(conta(favorito(1, 3))).finalizar();
-    expect(lista(html)).toEqual(["Rua 1, 10 - Praia!", "Outro endereço*"]);
+    expect(lista(html)).toEqual(["Rua 1, 10 - Praia!"]);
     expect(temCampos(html)).toBe(true);
+    expect(mais(html)).toBeUndefined();
   });
 
   it("com 5, a caixa dá lugar ao aviso", () => {
     expect(MAXIMO_ENDERECOS).toBe(5);
     const cinco = [1, 2, 3, 4, 5].map((n) => favorito(n));
     const loja = abrir(conta(...cinco));
-    loja.tocar(Finalizar, "aoMudar", { favorito: "outro" });
+    loja.tocarMais();
     const html = loja.finalizar();
     expect(html).toContain(LIMITE);
     expect(html).not.toContain(CAIXA);
     const quatro = abrir(conta(...cinco.slice(1)));
-    quatro.tocar(Finalizar, "aoMudar", { favorito: "outro" });
+    quatro.tocarMais();
     expect(quatro.finalizar()).toContain(CAIXA);
   });
 });

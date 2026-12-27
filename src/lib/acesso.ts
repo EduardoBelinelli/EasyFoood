@@ -3,16 +3,16 @@ import { isAuthRetryableFetchError, type User } from "@supabase/supabase-js";
 import { redirect } from "next/navigation";
 import { cache } from "react";
 import type { Cor } from "./aparencia";
+import type { ColunasDoEndereco } from "./dados-loja";
 import { criarClienteServidor } from "./supabase/servidor";
 
 export type Papel = "dono" | "funcionario";
 
-export type Loja = {
+export type Loja = ColunasDoEndereco & {
   id: string;
   nome: string;
   slug: string;
   telefone: string;
-  endereco: string;
   aberta: boolean;
   aceita_entrega: boolean;
   pedido_minimo_centavos: number;
@@ -24,10 +24,10 @@ export type Loja = {
 };
 
 const COLUNAS =
-  "id, nome, slug, telefone, endereco, aberta, aceita_entrega, pedido_minimo_centavos, logo_caminho, banner_caminho, cor";
+  "id, nome, slug, telefone, endereco, cep, endereco_rua, endereco_numero, endereco_bairro, endereco_cidade, endereco_estado, aberta, aceita_entrega, pedido_minimo_centavos, logo_caminho, banner_caminho, cor";
 
 /** O que o sistema usa do login. */
-type Usuario = Pick<User, "id"> & Partial<Pick<User, "app_metadata">>;
+type Usuario = Pick<User, "id"> & Partial<Pick<User, "app_metadata" | "phone">>;
 
 type Situacao =
   | { tipo: "logado"; usuario: Usuario }
@@ -45,8 +45,8 @@ export const conferirUsuario = cache(async (): Promise<Situacao> => {
   const supabase = await criarClienteServidor();
   const { data, error } = await supabase.auth.getClaims();
   if (data?.claims.sub) {
-    const { sub, app_metadata } = data.claims;
-    return { tipo: "logado", usuario: { id: sub, app_metadata } };
+    const { sub, app_metadata, phone } = data.claims;
+    return { tipo: "logado", usuario: { id: sub, app_metadata, phone } };
   }
   if (
     error &&

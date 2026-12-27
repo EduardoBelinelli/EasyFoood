@@ -55,6 +55,12 @@ export const ICONE_PESSOA = (
   </Icone>
 );
 
+export const ICONE_MAIS = (
+  <Icone>
+    <path d="M12 5v14M5 12h14" />
+  </Icone>
+);
+
 export const ICONE_ESTRELA = (
   <Icone>
     <path d="m12 3.5 2.6 5.4 5.9.8-4.3 4.1 1.1 5.9-5.3-2.9-5.3 2.9 1.1-5.9-4.3-4.1 5.9-.8z" />

@@ -1,9 +1,16 @@
-import { Children, isValidElement, type ReactElement, type ReactNode } from "react";
+import {
+  Children,
+  createElement,
+  isValidElement,
+  type ReactElement,
+  type ReactNode,
+} from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { EnderecosFavoritos } from "@/app/loja/[slug]/perfil/enderecos-favoritos";
 import { FormularioConta } from "@/app/loja/[slug]/perfil/formulario-conta";
 import { JanelaNome } from "@/app/loja/[slug]/perfil/janela-nome";
-import { Perfil } from "@/app/loja/[slug]/perfil/perfil";
+import { ComConta, Perfil } from "@/app/loja/[slug]/perfil/perfil";
 import { Campo } from "@/app/painel/cardapio/campo";
 import { Confirmacao } from "@/componentes/confirmacao";
 
@@ -107,8 +114,27 @@ describe("como quer ser chamado", () => {
     expect(perfil.achar(JanelaNome)).toBeTruthy();
   });
 
-  const abrirJanela = (nome: string | null, aoFechar = vi.fn()) => {
-    const tela = abrir(() => JanelaNome({ slug: "x-tudo", nome, aoFechar }));
+  it("Adicionar nome abre a janela; com nome, não há botão para mudar", () => {
+    const perfil = abrirPerfil(null);
+    perfil.eu.entrou = true;
+    const elemento = perfil.achar(ComConta)!;
+    expect(renderToStaticMarkup(elemento)).toContain(">Adicionar nome</button>");
+    chamar(elemento, "aoAdicionar");
+    expect(perfil.achar(JanelaNome)).toBeTruthy();
+    perfil.eu.nome = "Ana"; // salvou aqui ou em outra aba
+    expect(perfil.achar(JanelaNome)).toBeUndefined();
+    const html = renderToStaticMarkup(perfil.achar(ComConta)!);
+    expect(html).toContain("Ana");
+    expect(html).not.toMatch(/Editar|Adicionar nome/);
+  });
+
+  it("a janela avisa que o nome não muda depois", () => {
+    const html = renderToStaticMarkup(createElement(JanelaNome, { slug: "x", aoFechar() {} }));
+    expect(html).toContain("Confira antes de salvar: o nome não pode ser mudado depois.");
+  });
+
+  const abrirJanela = (aoFechar = vi.fn()) => {
+    const tela = abrir(() => JanelaNome({ slug: "x-tudo", aoFechar }));
     return {
       ...tela,
       aoFechar,
@@ -117,7 +143,8 @@ describe("como quer ser chamado", () => {
           const campo = tela.achar(Campo)!.props.children as unknown as (
             props: object,
           ) => Elemento;
-          chamar(campo({}), "onChange", { target: { value: digitado } });
+          const caixa = todos(campo({})).find(({ type }) => type === "input");
+          chamar(caixa, "onChange", { target: { value: digitado } });
         }
         chamar(tela.achar("form"), "onSubmit", { preventDefault() {} });
         await memoria.fazendo;
@@ -127,7 +154,7 @@ describe("como quer ser chamado", () => {
   };
 
   it("a janela: vazio avisa sem ir ao servidor; com nome, salva e fecha", async () => {
-    const janela = abrirJanela(null);
+    const janela = abrirJanela();
     expect(janela.botao("Salvar")).toBeTruthy();
     expect(await janela.salvar()).toBe("Escreva seu nome.");
     expect(await janela.salvar("a".repeat(81))).toBe("Use no máximo 80 letras.");
@@ -140,8 +167,8 @@ describe("como quer ser chamado", () => {
 
   it("se não salvar, a janela fica aberta com o aviso", async () => {
     salvarNome.mockResolvedValue({ ok: false, erro: "Não consegui salvar." });
-    const janela = abrirJanela("Ana");
-    expect(await janela.salvar()).toBe("Não consegui salvar.");
+    const janela = abrirJanela();
+    expect(await janela.salvar("Ana")).toBe("Não consegui salvar.");
     expect(janela.aoFechar).not.toHaveBeenCalled();
     chamar(janela.botao("Agora não"), "onClick");
     expect(janela.aoFechar).toHaveBeenCalledOnce();

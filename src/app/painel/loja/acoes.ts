@@ -1,18 +1,23 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { buscarLojaDoDono, exigirDono, exigirUsuario } from "@/lib/acesso";
+import { buscarLojaDoDono, exigirDono, exigirUsuario, type Loja } from "@/lib/acesso";
 import { corValida, type Cor, type ImagemLoja } from "@/lib/aparencia";
 import {
   validarBairro,
   type DigitadoBairro,
   type ErrosBairro,
 } from "@/lib/bairros";
+import { buscarCep } from "@/lib/buscar-cep";
 import { idValido } from "@/lib/cardapio";
 import { vencerCardapio } from "@/lib/cardapio-guardado";
+import type { LugarDoCep } from "@/lib/cep";
 import { validarCupom, type DigitadoCupom, type ErrosCupom } from "@/lib/cupons";
 import {
+  montarEndereco,
+  SEM_ENDERECO,
   validarDadosLoja,
+  type ColunasDoEndereco,
   type DigitadoLoja,
   type ErrosLoja,
 } from "@/lib/dados-loja";
@@ -30,11 +35,13 @@ import {
 } from "@/lib/guardar-foto";
 import { criarClienteServidor } from "@/lib/supabase/servidor";
 import type { Resultado } from "../cardapio/acoes";
-import { ERRO_SALVAR } from "./mensagens";
+import { ERRO_CEP, ERRO_CEP_NAO_EXISTE, ERRO_SALVAR } from "./mensagens";
 
-type ResultadoSalvar =
+/** lugar: o que o CEP respondeu agora, para a tela mostrar o mesmo que o servidor usou. */
+type ResultadoSalvar = { lugar?: LugarDoCep } & (
   | { ok: true }
-  | { ok: false; erros: ErrosLoja; geral?: string };
+  | { ok: false; erros: ErrosLoja; geral?: string }
+);
 type ResultadoBairro =
   | { ok: true }
   | { ok: false; erros: ErrosBairro; geral?: string };
@@ -48,6 +55,41 @@ type ResultadoCupom =
 const FALHA: Resultado = { ok: false, erro: ERRO_SALVAR };
 const FALHA_BAIRRO: ResultadoBairro = { ok: false, erros: {}, geral: ERRO_SALVAR };
 
+/**
+ * O que gravar do endereço. Se algo mudou, a rua, o bairro, a cidade e o estado vêm do
+ * CEP, buscado de novo aqui: o que a pessoa digitou só entra onde o CEP não traz nada.
+ */
+async function conferirEndereco(
+  loja: Loja | null,
+  digitado: Extract<ReturnType<typeof validarDadosLoja>, { ok: true }>["endereco"],
+): Promise<
+  | { ok: true; colunas: Partial<ColunasDoEndereco>; lugar?: LugarDoCep }
+  | Extract<ResultadoSalvar, { ok: false }>
+> {
+  // Sem CEP, só muda a loja que tinha um. O endereço de antes do CEP fica como está.
+  if (!digitado) return { ok: true, colunas: loja?.cep ? SEM_ENDERECO : {} };
+  const { cep, numero, rua, bairro } = digitado;
+  if (
+    cep === loja?.cep &&
+    numero === loja.endereco_numero &&
+    rua === loja.endereco_rua &&
+    bairro === loja.endereco_bairro
+  ) {
+    return { ok: true, colunas: {} };
+  }
+
+  const busca = await buscarCep(cep);
+  if (!busca.ok) {
+    return busca.motivo === "falha"
+      ? { ok: false, erros: {}, geral: ERRO_CEP }
+      : { ok: false, erros: { cep: ERRO_CEP_NAO_EXISTE } };
+  }
+  const { lugar } = busca;
+  const completo = { ...lugar, rua: lugar.rua || rua, bairro: lugar.bairro || bairro };
+  if (!completo.rua) return { ok: false, erros: { rua: "Escreva a rua." }, lugar };
+  return { ok: true, colunas: montarEndereco(cep, numero, completo), lugar };
+}
+
 /** Cria a loja no primeiro acesso; depois, edita. */
 export async function salvarLoja(
   digitado: DigitadoLoja,
@@ -56,13 +98,16 @@ export async function salvarLoja(
   const loja = await buscarLojaDoDono();
   const validacao = validarDadosLoja(digitado);
   if (!validacao.ok) return validacao;
+  const endereco = await conferirEndereco(loja, validacao.endereco);
+  if (!endereco.ok) return endereco;
+  const dados = { ...validacao.dados, ...endereco.colunas };
 
   const supabase = await criarClienteServidor();
   const tabela = supabase.from("lojas");
   // O single() acusa erro se nenhuma linha foi gravada.
   const { error } = await (loja
-    ? tabela.update(validacao.dados).eq("id", loja.id)
-    : tabela.insert({ ...validacao.dados, dono_id: usuario.id })
+    ? tabela.update(dados).eq("id", loja.id)
+    : tabela.insert({ ...dados, dono_id: usuario.id })
   )
     .select("id")
     .single();
@@ -81,9 +126,9 @@ export async function salvarLoja(
 
   // Se o endereço mudou, vence o antigo e o novo.
   if (loja) vencerCardapio(loja.slug);
-  vencerCardapio(validacao.dados.slug);
+  vencerCardapio(dados.slug);
   revalidatePath("/painel", "layout");
-  return { ok: true };
+  return { ok: true, lugar: endereco.lugar };
 }
 
 /** Sem id, cadastra; com id, edita. */

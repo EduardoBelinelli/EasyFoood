@@ -49,6 +49,7 @@ export function LojaCliente({ cardapio, conta }: Props) {
     nome: conta?.nome ?? "",
     telefone: mostrarTelefone(conta?.telefone ?? ""),
     tipo: "entrega", // sem entrega na loja, a tela mostra só a retirada
+    cep: "",
     bairroId: "",
     rua: "",
     numero: "",
@@ -253,7 +254,12 @@ export function LojaCliente({ cardapio, conta }: Props) {
           cupom={cupom}
           conta={conta}
           digitado={digitado}
-          aoMudar={(parte) => setDigitado((antes) => ({ ...antes, ...parte }))}
+          aoMudar={(parte) =>
+            setDigitado((antes) => ({
+              ...antes,
+              ...(typeof parte === "function" ? parte(antes) : parte),
+            }))
+          }
           chaveDoEnvio={chaveDoEnvio}
           aoVoltar={voltarAoCarrinho}
         />

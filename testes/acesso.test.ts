@@ -6,6 +6,7 @@ import LayoutPainel from "@/app/painel/layout";
 import { salvarLoja } from "@/app/painel/loja/acoes";
 import PaginaLoja from "@/app/painel/loja/page";
 import PaginaPedidos from "@/app/painel/page";
+import PaginaPerfil from "@/app/painel/perfil/page";
 
 // Supabase de mentira: nenhum teste sai para a internet.
 const { getClaims, from, maybeSingle } = vi.hoisted(() => {
@@ -33,6 +34,7 @@ const paginas = {
   "/painel": () => PaginaPedidos(),
   "/painel/cardapio": () => PaginaCardapio(),
   "/painel/loja": () => PaginaLoja(),
+  "/painel/perfil": () => PaginaPerfil(),
   "layout do painel": () =>
     LayoutPainel({ children: null, params: Promise.resolve({}) }),
 };

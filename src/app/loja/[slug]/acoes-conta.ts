@@ -97,6 +97,10 @@ export async function sair(slug: string): Promise<void> {
 
 type Resultado = { ok: true } | { ok: false; erro: string };
 
+/**
+ * Só a primeira vez grava: com a conta já com nome, o comando não acha a linha, mesmo com
+ * duas abas ao mesmo tempo. A página é refeita e mostra o nome que valeu.
+ */
 export async function salvarNome(slug: string, digitado: string): Promise<Resultado> {
   const nome = typeof digitado === "string" ? digitado.trim() : "";
   const erro = erroDoNome(nome);
@@ -106,7 +110,8 @@ export async function salvarNome(slug: string, digitado: string): Promise<Result
       .from("clientes")
       .update({ nome })
       .eq("id", id)
-      .eq("loja_id", lojaId),
+      .eq("loja_id", lojaId)
+      .is("nome", null),
   );
 }
 

@@ -739,7 +739,38 @@ describe("nome e endereços da conta", () => {
     expect(banco.clientes.map(({ nome }) => nome)).toEqual(["Ana", undefined]);
     const html = await perfil();
     expect(html).toContain("Olá, Ana!");
-    expect(html).toContain('aria-label="Editar nome"');
+    expect(html).not.toMatch(/Editar|Adicionar nome/);
+  });
+
+  it("nome: só é salvo uma vez, mesmo por chamada direta ou com duas abas juntas", async () => {
+    await Promise.all([salvarNome("x-tudo", "Ana"), salvarNome("x-tudo", "Bia")]);
+    expect(banco.clientes[0].nome).toBe("Ana");
+    refresh.mockClear();
+    await salvarNome("x-tudo", "Outra");
+    expect(banco.clientes[0].nome).toBe("Ana");
+    expect(refresh).toHaveBeenCalledOnce(); // a segunda aba passa a mostrar o que valeu
+    expect(await perfil()).toContain("Olá, Ana!");
+  });
+
+  it("pedido: vale o nome da conta, e não o que o navegador mandou", async () => {
+    const nomeNoPedido = async (nome: string) => {
+      await enviar(undefined, { nome });
+      return rpc.mock.lastCall?.[1].p_nome;
+    };
+    // Sem nome na conta, vale o digitado, e ele não vira o nome da conta.
+    expect(await nomeNoPedido("Digitado")).toBe("Digitado");
+    expect(banco.clientes[0].nome).toBeUndefined();
+    await salvarNome("x-tudo", "Ana");
+    expect(await nomeNoPedido("Forjado")).toBe("Ana");
+    await sair("x-tudo");
+    expect(await nomeNoPedido("Sem conta")).toBe("Sem conta");
+    expect(banco.clientes[0].nome).toBe("Ana");
+  });
+
+  it("criar a conta de novo não troca o nome de usuário", async () => {
+    const outro = { ...LOGIN, usuario: "Outro Nome", senha: "outra senha 1" };
+    expect((await criar("x-tudo", outro, [])).ok).toBe(false);
+    expect(banco.clientes[0].usuario).toBe(LOGIN.usuario);
   });
 
   it("nunca aproveita nome nem endereço de um pedido antigo", async () => {

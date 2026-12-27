@@ -3,12 +3,14 @@
 import { unstable_rethrow } from "next/navigation";
 import {
   useId,
+  useRef,
   useState,
   useTransition,
   type InputHTMLAttributes,
   type SubmitEvent,
 } from "react";
 import type { Loja } from "@/lib/acesso";
+import { cepCompleto, mascararCep, perguntarCep, type LugarDoCep } from "@/lib/cep";
 import {
   validarDadosLoja,
   type DigitadoLoja,
@@ -17,14 +19,28 @@ import {
 import { centavosParaTexto, textoParaCentavos } from "@/lib/dinheiro";
 import { nomeParaSlug, TAMANHO_MAXIMO_SLUG } from "@/lib/slug";
 import { salvarLoja } from "./acoes";
-import { ERRO_SALVAR } from "./mensagens";
+import { ERRO_CEP, ERRO_CEP_NAO_EXISTE, ERRO_SALVAR } from "./mensagens";
+
+/** Como o endereço está gravado. Null se a loja não tem CEP. */
+const lugarSalvo = (loja: Loja | null): LugarDoCep | null =>
+  loja?.cep
+    ? {
+        rua: loja.endereco_rua,
+        bairro: loja.endereco_bairro,
+        cidade: loja.endereco_cidade,
+        estado: loja.endereco_estado,
+      }
+    : null;
 
 export function FormularioLoja({ loja }: { loja: Loja | null }) {
   const [digitado, setDigitado] = useState<DigitadoLoja>({
     nome: loja?.nome ?? "",
     slug: loja?.slug ?? "",
     telefone: loja?.telefone ?? "",
-    endereco: loja?.endereco ?? "",
+    cep: mascararCep(loja?.cep ?? ""),
+    numero: loja?.endereco_numero ?? "",
+    rua: loja?.endereco_rua ?? "",
+    bairro: loja?.endereco_bairro ?? "",
     aceitaEntrega: loja?.aceita_entrega ?? false,
     pedidoMinimo: loja?.pedido_minimo_centavos
       ? centavosParaTexto(loja.pedido_minimo_centavos)
@@ -32,6 +48,10 @@ export function FormularioLoja({ loja }: { loja: Loja | null }) {
   });
   // Enquanto a pessoa não mexer no endereço do cardápio, ele acompanha o nome.
   const [slugManual, setSlugManual] = useState(false);
+  // Null até o CEP ser encontrado. O que ele trouxe não pode ser digitado por cima.
+  const [lugar, setLugar] = useState(() => lugarSalvo(loja));
+  const [buscando, setBuscando] = useState(false);
+  const pergunta = useRef(0); // só vale a resposta da última
   const [erros, setErros] = useState<ErrosLoja>({});
   const [erroGeral, setErroGeral] = useState("");
   const [salvou, setSalvou] = useState(false);
@@ -47,6 +67,39 @@ export function FormularioLoja({ loja }: { loja: Loja | null }) {
     mudar(sugerir ? { nome, slug: nomeParaSlug(nome) } : { nome });
   }
 
+  function mostrar(achado: LugarDoCep) {
+    pergunta.current++;
+    setBuscando(false);
+    setLugar(achado);
+    setDigitado((antes) => ({
+      ...antes,
+      rua: achado.rua || antes.rua,
+      bairro: achado.bairro || antes.bairro,
+    }));
+  }
+
+  async function mudarCep(texto: string) {
+    const cep = mascararCep(texto);
+    if (cep === digitado.cep) return;
+    const esta = ++pergunta.current;
+    const completo = cepCompleto(cep);
+    // De volta ao CEP gravado, volta também o que a pessoa tinha digitado com ele.
+    const salvo = cep === mascararCep(loja?.cep ?? "") ? lugarSalvo(loja) : null;
+    mudar({ cep, rua: salvo?.rua ?? "", bairro: salvo?.bairro ?? "" });
+    setLugar(null);
+    setErros((antes) => ({ ...antes, cep: undefined }));
+    setBuscando(completo);
+    if (!completo) return;
+
+    const resposta = await perguntarCep(cep);
+    if (esta !== pergunta.current) return;
+    if (resposta.ok) return mostrar(resposta.lugar);
+    if (salvo) return mostrar(salvo);
+    setBuscando(false);
+    const erro = resposta.motivo === "falha" ? ERRO_CEP : ERRO_CEP_NAO_EXISTE;
+    setErros((antes) => ({ ...antes, cep: erro }));
+  }
+
   function enviar(evento: SubmitEvent<HTMLFormElement>) {
     evento.preventDefault();
     setSalvou(false);
@@ -58,6 +111,7 @@ export function FormularioLoja({ loja }: { loja: Loja | null }) {
     iniciar(async () => {
       try {
         const resposta = await salvarLoja(digitado);
+        if (resposta.lugar) mostrar(resposta.lugar);
         if (resposta.ok) {
           setSalvou(true);
         } else {
@@ -116,13 +170,59 @@ export function FormularioLoja({ loja }: { loja: Loja | null }) {
           value={digitado.telefone}
           onChange={(e) => mudar({ telefone: e.target.value })}
         />
+        {loja?.endereco && !loja.cep && (
+          <div className="wrap-anywhere">
+            <p className="font-medium">Endereço atual</p>
+            <p>{loja.endereco}</p>
+            <p className="text-sm text-stone-600">
+              Informe o CEP para atualizar o endereço.
+            </p>
+          </div>
+        )}
         <Campo
-          rotulo="Endereço"
-          erro={erros.endereco}
-          autoComplete="street-address"
-          value={digitado.endereco}
-          onChange={(e) => mudar({ endereco: e.target.value })}
+          rotulo="CEP"
+          erro={erros.cep}
+          ajuda={buscando ? "Buscando o CEP..." : undefined}
+          inputMode="numeric"
+          autoComplete="postal-code"
+          placeholder="00000-000"
+          value={digitado.cep}
+          onChange={(e) => mudarCep(e.target.value)}
         />
+        {digitado.cep && (
+          <Campo
+            rotulo="Número"
+            erro={erros.numero}
+            autoComplete="off"
+            value={digitado.numero}
+            onChange={(e) => mudar({ numero: e.target.value })}
+          />
+        )}
+        {lugar && (
+          <>
+            {(
+              [
+                ["rua", "Rua"],
+                ["bairro", "Bairro"],
+              ] as const
+            ).map(([nome, rotulo]) => (
+              <Campo
+                key={nome}
+                rotulo={rotulo}
+                erro={erros[nome]}
+                autoComplete="off"
+                readOnly={lugar[nome] !== ""}
+                value={digitado[nome]}
+                onChange={(e) => mudar({ [nome]: e.target.value })}
+              />
+            ))}
+            <Campo
+              rotulo="Cidade e estado"
+              readOnly
+              value={`${lugar.cidade} - ${lugar.estado}`}
+            />
+          </>
+        )}
         <label className="flex min-h-11 items-center gap-3 font-medium">
           <input
             type="checkbox"
@@ -185,7 +285,7 @@ function Campo({ rotulo, erro, ajuda, aviso, ...resto }: PropsCampo) {
       <input
         {...resto}
         id={id}
-        className="campo"
+        className={`campo ${resto.readOnly ? "bg-stone-100" : ""}`}
         aria-invalid={Boolean(erro)}
         aria-describedby={`${id}-notas`}
       />

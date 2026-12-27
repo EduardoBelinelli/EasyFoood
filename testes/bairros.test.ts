@@ -182,7 +182,8 @@ describe("finalizar", () => {
       bairros,
       categorias: [],
     };
-    const digitado: DigitadoPedido = {
+    const digitado: DigitadoPedido & { cep: string } = {
+      cep: "",
       nome: "",
       telefone: "",
       tipo: "entrega",

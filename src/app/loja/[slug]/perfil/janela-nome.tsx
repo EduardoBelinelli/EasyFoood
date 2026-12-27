@@ -7,10 +7,10 @@ import { Janela } from "@/componentes/janela";
 import { erroDoNome } from "@/lib/pedido";
 import { salvarNome } from "../acoes-conta";
 
-type Props = { slug: string; nome: string | null; aoFechar: () => void };
+type Props = { slug: string; aoFechar: () => void };
 
-export function JanelaNome({ slug, nome, aoFechar }: Props) {
-  const [digitado, setDigitado] = useState(nome ?? "");
+export function JanelaNome({ slug, aoFechar }: Props) {
+  const [digitado, setDigitado] = useState("");
   const { erro, salvando, executar } = useAcao();
 
   function enviar(evento: SubmitEvent<HTMLFormElement>) {
@@ -35,13 +35,19 @@ export function JanelaNome({ slug, nome, aoFechar }: Props) {
       >
         <Campo rotulo="Seu nome" erro={erro}>
           {(props) => (
-            <input
-              {...props}
-              autoComplete="name"
-              readOnly={salvando}
-              value={digitado}
-              onChange={(e) => setDigitado(e.target.value)}
-            />
+            <>
+              <input
+                {...props}
+                aria-describedby={`${props.id}-aviso ${props["aria-describedby"]}`}
+                autoComplete="name"
+                readOnly={salvando}
+                value={digitado}
+                onChange={(e) => setDigitado(e.target.value)}
+              />
+              <p id={`${props.id}-aviso`} className="text-sm text-stone-600">
+                Confira antes de salvar: o nome não pode ser mudado depois.
+              </p>
+            </>
           )}
         </Campo>
         <div className="flex flex-wrap gap-2">

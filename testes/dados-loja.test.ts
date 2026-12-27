@@ -5,10 +5,12 @@ const certo: DigitadoLoja = {
   nome: " Lanchonete do João ",
   slug: "lanchonete-do-joao",
   telefone: "(11) 91234-5678",
-  endereco: "Rua A, 10",
+  ...{ cep: "01001-000", numero: " 10 ", rua: "", bairro: "" },
   aceitaEntrega: true,
   pedidoMinimo: "R$ 20,00",
 };
+
+const endereco = { cep: "01001000", numero: "10", rua: "", bairro: "" };
 
 function errosDe(mudanca: Partial<DigitadoLoja>) {
   const resultado = validarDadosLoja({ ...certo, ...mudanca });
@@ -23,15 +25,15 @@ describe("validarDadosLoja", () => {
         nome: "Lanchonete do João",
         slug: "lanchonete-do-joao",
         telefone: "(11) 91234-5678",
-        endereco: "Rua A, 10",
         aceita_entrega: true,
         pedido_minimo_centavos: 2000,
       },
+      endereco,
     });
   });
 
   it("telefone e endereço podem ficar vazios", () => {
-    expect(errosDe({ telefone: "", endereco: "" })).toEqual([]);
+    expect(errosDe({ telefone: "", cep: "", numero: "" })).toEqual([]);
   });
 
   it.each<[string, Partial<DigitadoLoja>]>([
@@ -41,7 +43,12 @@ describe("validarDadosLoja", () => {
     ["slug", { slug: "ab" }],
     ["telefone", { telefone: "1234" }],
     ["telefone", { telefone: "11 91234-5678 ramal" }],
-    ["endereco", { endereco: "a".repeat(201) }],
+    ["cep", { cep: "0100-000" }],
+    ["cep", { cep: "01001-000a" }],
+    ["numero", { numero: " " }],
+    ["numero", { numero: "a".repeat(21) }],
+    ["rua", { rua: "a".repeat(121) }],
+    ["bairro", { bairro: "a".repeat(61) }],
     ["pedidoMinimo", { pedidoMinimo: "abc" }],
     ["pedidoMinimo", { pedidoMinimo: "-1" }],
   ])("aponta erro em %s: %j", (campo, mudanca) => {
@@ -67,9 +74,9 @@ describe("validarDadosLoja", () => {
         nome: "Lanchonete do João",
         slug: "lanchonete-do-joao",
         telefone: "(11) 91234-5678",
-        endereco: "Rua A, 10",
         aceita_entrega: false,
       },
+      endereco,
     });
   });
 

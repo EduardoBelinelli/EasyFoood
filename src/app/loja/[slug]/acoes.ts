@@ -123,7 +123,8 @@ export async function enviarPedido(
   const { data, error } = await criarClienteSecreto().rpc("criar_pedido", {
     p_slug: slug,
     p_chave_envio: chaveEnvio,
-    p_nome: dados.nome,
+    // O nome da conta não muda: o que veio do navegador só vale para quem não tem um.
+    p_nome: conta?.nome ?? dados.nome,
     p_telefone: dados.telefone,
     p_cliente_id: conta?.id ?? null,
     p_tipo: dados.tipo,

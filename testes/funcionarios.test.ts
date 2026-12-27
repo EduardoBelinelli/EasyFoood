@@ -195,9 +195,9 @@ describe("funcionário", () => {
     expect(await mudarAberta(false)).toEqual({ ok: false });
   });
 
-  it("vê só Pedidos e Cardápio no menu, com o interruptor e Sair", async () => {
+  it("vê só Pedidos, Cardápio e Perfil no menu, com o interruptor e Sair", async () => {
     const html = await pagina.layout();
-    expect(itensDoMenu(html)).toEqual(["Pedidos", "Cardápio"]);
+    expect(itensDoMenu(html)).toEqual(["Pedidos", "Cardápio", "Perfil"]);
     expect(html).toContain("Loja aberta");
     expect(html).toContain("Sair");
   });
@@ -232,13 +232,14 @@ describe("funcionário sem loja", () => {
 describe("dono", () => {
   beforeEach(() => entrarComo("dono"));
 
-  it("tem os cinco itens no menu", async () => {
+  it("tem os seis itens no menu", async () => {
     expect(itensDoMenu(await pagina.layout())).toEqual([
       "Pedidos",
       "Dashboard",
       "Cardápio",
       "Cupons",
       "Loja",
+      "Perfil",
     ]);
   });
 
