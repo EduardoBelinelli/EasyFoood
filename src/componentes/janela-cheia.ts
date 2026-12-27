@@ -16,20 +16,12 @@ export function prepararJanelaCheia(janela: HTMLDialogElement): () => void {
     janela.style.setProperty("--topo", `${tela.offsetTop}px`);
     janela.style.setProperty("--altura", `${tela.height}px`);
   }
-  function mudouTamanho() {
-    ajustar();
-    // O teclado abriu: o campo em uso continua à vista, acima do rodapé.
-    const foco = document.activeElement;
-    if (foco instanceof HTMLInputElement && janela.contains(foco)) {
-      foco.scrollIntoView({ block: "nearest" });
-    }
-  }
   ajustar();
-  tela?.addEventListener("resize", mudouTamanho);
+  tela?.addEventListener("resize", ajustar);
   tela?.addEventListener("scroll", ajustar);
 
   return () => {
-    tela?.removeEventListener("resize", mudouTamanho);
+    tela?.removeEventListener("resize", ajustar);
     tela?.removeEventListener("scroll", ajustar);
     raiz.style.overflow = "";
     raiz.style.paddingRight = "";

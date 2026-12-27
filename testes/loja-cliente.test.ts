@@ -58,7 +58,6 @@ vi.mock("next/headers", () => ({ cookies: async () => new Map() }));
 const item = (mudanca: Partial<ItemCarrinho> = {}): ItemCarrinho => ({
   produtoId: PRODUTO,
   quantidade: 1,
-  observacao: "",
   opcoes: [],
   ...mudanca,
 });
@@ -110,13 +109,13 @@ describe("carrinho", () => {
     expect(carrinho.subtotal).toBe(1290);
   });
 
-  it("junta só produto igual com observação igual, até 50", () => {
-    let itens = adicionarItem([], item({ quantidade: 30, observacao: " sem sal " }));
-    itens = adicionarItem(itens, item({ quantidade: 30, observacao: "sem sal" }));
-    itens = adicionarItem(itens, item());
+  it("junta só produto igual, até 50", () => {
+    let itens = adicionarItem([], item({ quantidade: 30 }));
+    itens = adicionarItem(itens, item({ quantidade: 30 }));
+    itens = adicionarItem(itens, item({ produtoId: PRODUTO_2 }));
     expect(itens).toEqual([
-      item({ quantidade: 50, observacao: "sem sal" }),
-      item(),
+      item({ quantidade: 50 }),
+      item({ produtoId: PRODUTO_2 }),
     ]);
   });
 
@@ -136,15 +135,14 @@ describe("carrinho", () => {
       item({ quantidade: 51 }),
       item({ quantidade: 1.5 }),
       item({ produtoId: "x" }),
-      item({ observacao: "a".repeat(141) }),
-      { produtoId: PRODUTO, quantidade: "2", observacao: "" },
+      { produtoId: PRODUTO, quantidade: "2" },
     ];
     expect(lerCarrinho(JSON.stringify(guardado))).toEqual([item()]);
   });
 
   it("carrinho antigo, sem opcoes, continua valendo", () => {
     const antigo = '[{"produtoId":"' + PRODUTO + '","quantidade":2,"observacao":"x"}]';
-    expect(lerCarrinho(antigo)).toEqual([item({ quantidade: 2, observacao: "x" })]);
+    expect(lerCarrinho(antigo)).toEqual([item({ quantidade: 2 })]);
     expect(montarCarrinho(lerCarrinho(antigo), produtos).linhas[0].refazer).toBe(false);
   });
 
@@ -171,12 +169,8 @@ describe("carrinho", () => {
 
   it("editar troca a linha no lugar, ou junta se ficou igual a outra", () => {
     const itens = [item({ opcoes: [BACON] }), item(), item({ produtoId: PRODUTO_2 })];
-    const novo = item({ opcoes: [QUEIJO], quantidade: 3, observacao: " x " });
-    expect(substituirItem(itens, 1, novo)).toEqual([
-      itens[0],
-      { ...novo, observacao: "x" },
-      itens[2],
-    ]);
+    const novo = item({ opcoes: [QUEIJO], quantidade: 3 });
+    expect(substituirItem(itens, 1, novo)).toEqual([itens[0], novo, itens[2]]);
     expect(substituirItem(itens, 1, item({ opcoes: [BACON], quantidade: 2 }))).toEqual([
       item({ opcoes: [BACON], quantidade: 3 }),
       itens[2],
@@ -359,7 +353,7 @@ describe("enviarPedido", () => {
       p_tipo: "retirada",
       p_endereco: null,
       p_observacao: "",
-      p_itens: [{ produto_id: PRODUTO, quantidade: 2, observacao: "", opcoes: [] }],
+      p_itens: [{ produto_id: PRODUTO, quantidade: 2, opcoes: [] }],
       p_total_visto: 2580,
     });
   });
@@ -402,7 +396,7 @@ describe("enviarPedido", () => {
     const adulterado = { ...item({ opcoes: [BACON] }), precos: [1], escolhas: [{ preco: 1 }] };
     expect((await enviar([adulterado])).ok).toBe(true);
     expect(rpc.mock.lastCall?.[1].p_itens).toEqual([
-      { produto_id: PRODUTO, quantidade: 1, observacao: "", opcoes: [BACON] },
+      { produto_id: PRODUTO, quantidade: 1, opcoes: [BACON] },
     ]);
     rpc.mockClear();
     const comPreco = { ...item(), opcoes: [{ id: BACON, preco_centavos: 1 }] };

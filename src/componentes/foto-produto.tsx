@@ -1,6 +1,6 @@
 import Image from "next/image";
 
-/** Foto quadrada, ou um espaço neutro quando não há foto. */
+/** Foto inteira num espaço quadrado, ou um espaço neutro quando não há foto. */
 export function FotoProduto({ src, lado }: { src: string | null; lado: number }) {
   const tamanho = { width: lado, height: lado };
   if (!src) {
@@ -16,7 +16,7 @@ export function FotoProduto({ src, lado }: { src: string | null; lado: number })
       alt=""
       {...tamanho}
       style={tamanho}
-      className="shrink-0 rounded-lg bg-stone-200 object-cover"
+      className="shrink-0 rounded-lg bg-white object-contain"
     />
   );
 }

@@ -126,7 +126,6 @@ export async function enviarPedido(
     p_itens: conferidos.filter((item) => item !== null).map((item) => ({
       produto_id: item.produtoId,
       quantidade: item.quantidade,
-      observacao: item.observacao,
       opcoes: item.opcoes,
     })),
     p_total_visto: totalVisto,

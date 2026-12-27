@@ -1262,7 +1262,7 @@ describe("pedir de novo", () => {
   it("mesmos produtos, escolhas e quantidades, com o preço de hoje", () => {
     const { itens, fora } = repetirPedido([antigo()], [produto()]);
     expect(itens).toEqual([
-      { produtoId: PRODUTO, quantidade: 2, observacao: "", opcoes: [BACON] },
+      { produtoId: PRODUTO, quantidade: 2, opcoes: [BACON] },
     ]);
     expect(fora).toEqual([]);
     expect(carrinhoDe(itens)).toMatchObject({ quantidade: 2, subtotal: 20600 });
@@ -1346,7 +1346,7 @@ describe("pedir de novo", () => {
       const resposta = await pedirDeNovo("x-tudo", codigo(1));
       expect(resposta).toEqual({
         ok: true,
-        itens: [{ produtoId: PRODUTO, quantidade: 2, observacao: "", opcoes: [BACON] }],
+        itens: [{ produtoId: PRODUTO, quantidade: 2, opcoes: [BACON] }],
         fora: [],
       });
       expect(JSON.stringify(resposta)).not.toMatch(/segred|secret|preco/i);

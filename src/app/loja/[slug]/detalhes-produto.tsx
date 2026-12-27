@@ -3,13 +3,8 @@
 import Image from "next/image";
 import { useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import { Campo } from "@/app/painel/cardapio/campo";
 import { Janela } from "@/componentes/janela";
-import {
-  MAXIMO_OBSERVACAO,
-  REFAZER_ESCOLHAS,
-  type ItemCarrinho,
-} from "@/lib/carrinho";
+import { REFAZER_ESCOLHAS, type ItemCarrinho } from "@/lib/carrinho";
 import type { ProdutoCliente } from "@/lib/dados-cliente";
 import { centavosParaTexto } from "@/lib/dinheiro";
 import {
@@ -18,6 +13,7 @@ import {
   grupoSemEscolha,
   tocarOpcao,
 } from "@/lib/opcoes";
+import { CompreTambem } from "./compre-tambem";
 import { GrupoOpcoes } from "./grupo-opcoes";
 import { Quantidade } from "./quantidade";
 
@@ -27,6 +23,9 @@ type Props = {
   item?: ItemCarrinho;
   /** Por que não dá para adicionar agora, se for o caso. */
   impedimento: string | null;
+  /** Para "Compre também". Vazio não mostra nada. */
+  outros: ProdutoCliente[];
+  aoAbrir: (produto: ProdutoCliente) => void;
   aoSalvar: (item: ItemCarrinho) => void;
   aoFechar: () => void;
 };
@@ -35,12 +34,13 @@ export function DetalhesProduto({
   produto,
   item,
   impedimento,
+  outros,
+  aoAbrir,
   aoSalvar,
   aoFechar,
 }: Props) {
   const { grupos } = produto;
   const [quantidade, setQuantidade] = useState(item?.quantidade ?? 1);
-  const [observacao, setObservacao] = useState(item?.observacao ?? "");
   const [escolhidas, setEscolhidas] = useState(() =>
     escolhasQueValem(grupos, item?.opcoes ?? []),
   );
@@ -59,7 +59,6 @@ export function DetalhesProduto({
       aoSalvar({
         produtoId: produto.id,
         quantidade,
-        observacao,
         opcoes: escolhidas,
       });
       return;
@@ -121,7 +120,7 @@ export function DetalhesProduto({
               width={1200}
               height={1200}
               loading="eager"
-              className="row-span-2 h-auto w-full self-start rounded-lg md:row-span-3"
+              className="row-span-2 aspect-square h-auto w-full self-start rounded-lg bg-white object-contain md:row-span-3"
             />
           )}
           <h3 className="col-start-2 text-xl font-bold wrap-anywhere md:text-2xl">
@@ -136,7 +135,7 @@ export function DetalhesProduto({
             {centavosParaTexto(produto.preco_centavos)}
           </p>
         </div>
-        {!impedimento && (
+        {!impedimento && (refazer || grupos.length > 0) && (
           <div className="relative flex flex-col gap-4 border-t border-stone-200 p-4">
             {refazer && (
               <p role="status" className="font-medium text-red-700">
@@ -159,20 +158,9 @@ export function DetalhesProduto({
                 ))}
               </div>
             )}
-            <Campo rotulo="Alguma observação?">
-              {(props) => (
-                <input
-                  {...props}
-                  autoComplete="off"
-                  placeholder="ex: sem cebola"
-                  maxLength={MAXIMO_OBSERVACAO}
-                  value={observacao}
-                  onChange={(e) => setObservacao(e.target.value)}
-                />
-              )}
-            </Campo>
           </div>
         )}
+        {outros.length > 0 && <CompreTambem produtos={outros} aoAbrir={aoAbrir} />}
       </div>
 
       <div className="flex shrink-0 items-center gap-2 border-t border-stone-200 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">

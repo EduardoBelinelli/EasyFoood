@@ -5,6 +5,7 @@ import { Janela } from "@/componentes/janela";
 import { CORES } from "@/lib/aparencia";
 import { categoriaMarcada, filtrarCardapio, TODOS, type Filtro } from "@/lib/busca";
 import { adicionarItem, MAXIMO_LINHAS, substituirItem } from "@/lib/carrinho";
+import { outrosProdutos } from "@/lib/compre-tambem";
 import type { CardapioCliente, ProdutoCliente } from "@/lib/dados-cliente";
 import { novaChaveEnvio } from "@/lib/pedido";
 import { codigosGuardados } from "@/lib/pedidos-navegador";
@@ -154,7 +155,7 @@ export function LojaCliente({ cardapio, conta }: Props) {
                       }`}
                       onClick={() => filtrar(id === null ? TODOS : { categoria: id })}
                     >
-                      <span className="truncate">{nome}</span>
+                      <span className="truncate uppercase">{nome}</span>
                     </button>
                   ))}
                 </div>
@@ -178,7 +179,7 @@ export function LojaCliente({ cardapio, conta }: Props) {
                 </div>
                 {encontradas.map(({ id, nome, produtos: daCategoria }) => (
                   <section key={id} className="mb-6">
-                    <h2 className="mb-2 text-lg font-bold wrap-anywhere">{nome}</h2>
+                    <h2 className="mb-2 text-lg font-bold wrap-anywhere uppercase">{nome}</h2>
                     <ul className="grid gap-3 md:grid-cols-2 md:gap-4 xl:grid-cols-3">
                       {daCategoria.map((produto) => (
                         <li key={produto.id}>
@@ -245,6 +246,7 @@ export function LojaCliente({ cardapio, conta }: Props) {
       )}
       {typeof janela === "object" && janela && (
         <DetalhesProduto
+          key={janela.produto.id} // outro produto começa do zero
           produto={janela.produto}
           item={
             janela.editando === undefined
@@ -259,6 +261,12 @@ export function LojaCliente({ cardapio, conta }: Props) {
                 ? "Seu carrinho está cheio."
                 : null
           }
+          outros={
+            janela.editando === undefined
+              ? outrosProdutos(categorias, janela.produto.id)
+              : []
+          }
+          aoAbrir={(produto) => setJanela({ produto })}
           aoSalvar={(item) => {
             if (janela.editando === undefined) {
               carrinho.mudar(adicionarItem(carrinho.itens, item));

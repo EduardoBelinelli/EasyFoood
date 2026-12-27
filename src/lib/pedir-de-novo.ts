@@ -54,7 +54,6 @@ export function repetirPedido(
     const novo: ItemCarrinho = {
       produtoId: produto.id,
       quantidade: antigo.quantidade,
-      observacao: "", // nunca copia: pode ter dado pessoal
       opcoes,
     };
     const juntos = adicionarItem(itens, novo);

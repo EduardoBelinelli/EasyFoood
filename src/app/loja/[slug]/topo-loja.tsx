@@ -8,7 +8,7 @@ import type { CardapioCliente } from "@/lib/dados-cliente";
 import { centavosParaTexto } from "@/lib/dinheiro";
 
 const LOGO =
-  "relative size-20 rounded-2xl border-4 border-white shadow-sm md:size-32";
+  "relative -mt-9 size-28 shrink-0 rounded-2xl border-4 border-white shadow-sm md:-mt-14 md:size-44";
 
 /** Banner, logo e dados da loja. */
 export function TopoLoja({ cardapio }: { cardapio: CardapioCliente }) {
@@ -40,7 +40,8 @@ export function TopoLoja({ cardapio }: { cardapio: CardapioCliente }) {
       )}
 
       <div className="mx-auto max-w-7xl px-4 pb-4">
-        <div className={`-mt-10 mb-2 md:-mt-16 ${banner ? "ml-4 md:ml-8" : ""}`}>
+        {/* A logo sobe um terço sobre o banner; o nome e o endereço, nunca. */}
+        <div className={`flex gap-3 md:gap-5 ${banner ? "md:ml-8" : ""}`}>
           {logo ? (
             <Image
               unoptimized
@@ -54,13 +55,18 @@ export function TopoLoja({ cardapio }: { cardapio: CardapioCliente }) {
           ) : (
             <div
               aria-hidden
-              className={`${LOGO} flex items-center justify-center bg-destaque text-4xl font-bold text-white md:text-6xl`}
+              className={`${LOGO} flex items-center justify-center bg-destaque text-5xl font-bold text-white md:text-7xl`}
             >
               {[...nome][0]?.toLocaleUpperCase("pt-BR")}
             </div>
           )}
+          <div className="min-w-0 flex-1 pt-2 wrap-anywhere">
+            <h1 className="text-2xl font-bold max-[22rem]:text-xl md:text-3xl">
+              {nome}
+            </h1>
+            {endereco && <p className="text-stone-600">{endereco}</p>}
+          </div>
         </div>
-        <h1 className="text-2xl font-bold wrap-anywhere md:text-3xl">{nome}</h1>
         <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1">
           <p
             className={`rounded-full px-3 py-1 text-sm font-semibold text-white ${
@@ -69,9 +75,6 @@ export function TopoLoja({ cardapio }: { cardapio: CardapioCliente }) {
           >
             {aberta ? "Aberta" : "Fechada"}
           </p>
-          {endereco && (
-            <p className="min-w-0 text-stone-600 wrap-anywhere">{endereco}</p>
-          )}
           {temInfo && (
             <button
               type="button"

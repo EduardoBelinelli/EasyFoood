@@ -248,7 +248,7 @@ describe("pedido do cliente", () => {
         ...{ nome: "Ana", telefone: "(11) 91234-5678", tipo: "retirada", bairroId: "" },
         ...{ rua: "", numero: "", referencia: "", observacao: "" },
       },
-      [{ produtoId: ID, quantidade: 1, observacao: "", opcoes: [] }],
+      [{ produtoId: ID, quantidade: 1, opcoes: [] }],
       100,
     );
 

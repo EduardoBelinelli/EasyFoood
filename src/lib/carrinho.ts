@@ -3,7 +3,6 @@ import { conferirEscolhas, type GrupoCliente } from "./opcoes";
 
 export const MAXIMO_LINHAS = 50;
 export const MAXIMO_QUANTIDADE = 50;
-export const MAXIMO_OBSERVACAO = 140;
 export const REFAZER_ESCOLHAS = "Escolha as opções de novo.";
 /** Só um freio contra envio abusivo: nenhum lanche chega perto disso. */
 const MAXIMO_ESCOLHAS = 300;
@@ -12,31 +11,23 @@ const MAXIMO_ESCOLHAS = 300;
 export type ItemCarrinho = {
   produtoId: string;
   quantidade: number;
-  observacao: string;
   /** Ids das opções escolhidas. */
   opcoes: string[];
 };
 
 /**
- * Copia só os quatro campos; devolve null se algum for inválido. Carrinho antigo,
+ * Copia só os três campos; devolve null se algum for inválido. Carrinho antigo,
  * sem opcoes, vale como se não tivesse nenhuma.
  */
 export function conferirItem(valor: unknown): ItemCarrinho | null {
   if (typeof valor !== "object" || valor === null) return null;
-  const {
-    produtoId,
-    quantidade,
-    observacao,
-    opcoes = [],
-  } = valor as Record<string, unknown>;
+  const { produtoId, quantidade, opcoes = [] } = valor as Record<string, unknown>;
   if (
     !idValido(produtoId) ||
     typeof quantidade !== "number" ||
     !Number.isInteger(quantidade) ||
     quantidade < 1 ||
     quantidade > MAXIMO_QUANTIDADE ||
-    typeof observacao !== "string" ||
-    observacao.length > MAXIMO_OBSERVACAO ||
     !Array.isArray(opcoes) ||
     opcoes.length > MAXIMO_ESCOLHAS ||
     !opcoes.every(idValido) ||
@@ -44,7 +35,7 @@ export function conferirItem(valor: unknown): ItemCarrinho | null {
   ) {
     return null;
   }
-  return { produtoId, quantidade, observacao, opcoes };
+  return { produtoId, quantidade, opcoes };
 }
 
 /** Lê o que estava guardado no navegador, deixando de fora o que for inválido. */
@@ -53,20 +44,22 @@ export function lerCarrinho(guardado: string | null): ItemCarrinho[] {
   try {
     const lista: unknown = JSON.parse(guardado);
     if (!Array.isArray(lista)) return [];
-    return lista
-      .map(conferirItem)
-      .filter((item) => item !== null)
-      .slice(0, MAXIMO_LINHAS);
+    const itens = lista.map(conferirItem).filter((item) => item !== null);
+    // Carrinho de quando o item tinha observação: sem ela, as linhas iguais se juntam.
+    // Nos outros não junta: "Pedir de novo" separa de propósito o que passa do máximo.
+    const comObservacao = lista.some((item) => item?.observacao);
+    return (
+      comObservacao ? itens.reduce<ItemCarrinho[]>(adicionarItem, []) : itens
+    ).slice(0, MAXIMO_LINHAS);
   } catch {
     return [];
   }
 }
 
-/** O mesmo pedido: produto, observação e opções iguais, em qualquer ordem. */
+/** O mesmo pedido: produto e opções iguais, em qualquer ordem. */
 function mesmaLinha(a: ItemCarrinho, b: ItemCarrinho): boolean {
   return (
     a.produtoId === b.produtoId &&
-    a.observacao.trim() === b.observacao.trim() &&
     a.opcoes.length === b.opcoes.length &&
     a.opcoes.every((id) => b.opcoes.includes(id))
   );
@@ -77,9 +70,8 @@ export function adicionarItem(
   itens: ItemCarrinho[],
   novo: ItemCarrinho,
 ): ItemCarrinho[] {
-  const observacao = novo.observacao.trim();
   const igual = itens.findIndex((item) => mesmaLinha(item, novo));
-  if (igual < 0) return [...itens, { ...novo, observacao }];
+  if (igual < 0) return [...itens, novo];
   return itens.map((item, posicao) =>
     posicao === igual
       ? {
@@ -104,9 +96,7 @@ export function substituirItem(
   if (posicao >= itens.length || outros.some((item) => mesmaLinha(item, novo))) {
     return adicionarItem(outros, novo);
   }
-  return itens.map((item, i) =>
-    i === posicao ? { ...novo, observacao: novo.observacao.trim() } : item,
-  );
+  return itens.map((item, i) => (i === posicao ? novo : item));
 }
 
 /** Junta cada item com o produto do cardápio atual e soma. Produto que saiu do cardápio fica de fora. */

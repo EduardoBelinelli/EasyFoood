@@ -1,15 +1,11 @@
 "use client";
 
-import { Campo } from "@/app/painel/cardapio/campo";
 import { EscolhasItem } from "@/componentes/escolhas-item";
-import {
-  MAXIMO_OBSERVACAO,
-  REFAZER_ESCOLHAS,
-  type ItemCarrinho,
-} from "@/lib/carrinho";
+import { REFAZER_ESCOLHAS, type ItemCarrinho } from "@/lib/carrinho";
 import { centavosParaTexto } from "@/lib/dinheiro";
 import { traduzirRecusa } from "@/lib/pedido";
 import { avisoFora } from "@/lib/pedir-de-novo";
+import { FotoOuDesenho } from "./cartao-produto";
 import { Quantidade } from "./quantidade";
 import type { useCarrinho } from "./usar-carrinho";
 
@@ -58,8 +54,12 @@ export function Carrinho({
             key={posicao}
             className="flex flex-col gap-2 border-b border-stone-200 pb-4"
           >
-            <div className="flex justify-between gap-3 font-medium">
-              <span className="min-w-0 wrap-anywhere">
+            <div className="flex gap-3 font-medium">
+              <FotoOuDesenho
+                src={produto.foto}
+                className="size-16 shrink-0 rounded-lg"
+              />
+              <span className="min-w-0 flex-1 wrap-anywhere">
                 {produto.nome}
                 <EscolhasItem escolhas={escolhas} />
               </span>
@@ -76,20 +76,6 @@ export function Carrinho({
                 </p>
               )
             )}
-            <Campo rotulo="Observação">
-              {(props) => (
-                <input
-                  {...props}
-                  autoComplete="off"
-                  placeholder="ex: sem cebola"
-                  maxLength={MAXIMO_OBSERVACAO}
-                  value={item.observacao}
-                  onChange={(e) =>
-                    mudarItem(posicao, { observacao: e.target.value })
-                  }
-                />
-              )}
-            </Campo>
             <div className="flex flex-wrap items-center justify-between gap-2">
               <Quantidade
                 nome={produto.nome}
