@@ -133,6 +133,10 @@ export function traduzirRecusa(recusa: {
       return `Este cupom vale para pedidos a partir de ${centavosParaTexto(recusa.minimo_centavos ?? 0)} em produtos.`;
     case "cupom_acima_do_desconto":
       return `Este cupom vale para pedidos acima de ${centavosParaTexto(recusa.minimo_centavos ?? 0)} em produtos.`;
+    case "cupom_so_com_conta":
+      return "Este cupom é só para quem tem conta. Entre ou crie a sua em Perfil.";
+    case "cupom_so_sem_conta":
+      return "Este cupom é só para quem compra sem conta.";
     case "cupom_usado":
       return "Você já usou este cupom. Se o pedido ainda não foi pago, abra em Meus pedidos.";
     default:

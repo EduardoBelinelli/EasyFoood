@@ -1,133 +1,81 @@
 "use client";
 
-import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Campo } from "@/app/painel/cardapio/campo";
-import { ERRO_CUPOM, traduzirRecusa } from "@/lib/pedido";
-import { conferirCupom, type RespostaCupom } from "./acoes";
+import type { useCupom } from "./usar-cupom";
 
-export type CupomNoPedido = {
-  codigo: string;
-  /** Vem do banco. */
-  desconto: number;
-  /** Os produtos somavam isto na conferência. Vazio: ainda não conferido. */
-  subtotal?: number;
-};
+/** O campo de cupom do carrinho. */
+export function CupomDoPedido({ cupom }: { cupom: ReturnType<typeof useCupom> }) {
+  const { codigo, conferindo, espera, recusa } = cupom;
+  // Null enquanto a pessoa não abre o campo nem mexe nele.
+  const [digitado, setDigitado] = useState<string | null>(null);
+  const area = useRef<HTMLDivElement>(null);
+  const usando = useRef(false);
+  const aberto = digitado !== null || recusa !== null;
+  const valor = digitado ?? recusa?.codigo ?? "";
 
-type Props = {
-  slug: string;
-  cupom?: CupomNoPedido;
-  subtotal: number;
-  telefone: string;
-  travado: boolean;
-  /** Sem valor, tira o cupom. */
-  aoMudar: (cupom?: CupomNoPedido) => void;
-};
-
-/**
- * O cupom entra sem conferir, e o efeito pergunta ao servidor. É o mesmo caminho quando
- * o carrinho muda: a conferência antiga deixa de valer.
- */
-export function CupomDoPedido({
-  slug,
-  cupom,
-  subtotal,
-  telefone,
-  travado,
-  aoMudar,
-}: Props) {
-  const [aberto, setAberto] = useState(false);
-  const [digitado, setDigitado] = useState("");
-  const [erro, setErro] = useState("");
-  const area = useRef<HTMLFieldSetElement>(null);
-  const codigo = cupom?.codigo;
-  const conferindo = cupom !== undefined && cupom.subtotal !== subtotal;
-
-  const perguntar = useEffectEvent((codigo: string) =>
-    conferirCupom(slug, codigo, subtotal, telefone),
-  );
-  const responder = useEffectEvent((resposta: RespostaCupom) => {
-    if (resposta.ok) {
-      aoMudar({ codigo: resposta.codigo, desconto: resposta.desconto, subtotal });
-    } else {
-      aoMudar(undefined);
-      setDigitado(codigo ?? "");
-      setErro(resposta.erro);
-    }
-    setAberto(!resposta.ok);
-  });
-
+  // O botão ou o campo que a pessoa estava usando sumiu: o foco vai para o que entrou no
+  // lugar. O carrinho já abre com a página no computador, então nada mais move o foco.
   useEffect(() => {
-    if (!conferindo || codigo === undefined) return;
-    let vale = true; // falso se o carrinho mudou antes de a resposta chegar
-    perguntar(codigo)
-      .catch((): RespostaCupom => ({ ok: false, erro: ERRO_CUPOM }))
-      .then((resposta) => {
-        if (vale) responder(resposta);
-      });
-    return () => {
-      vale = false;
-    };
-  }, [conferindo, codigo, subtotal]);
-
-  // O botão ou o campo que estava com o foco sumiu: vai para o que entrou no lugar.
-  useEffect(() => {
+    if (!usando.current) return;
     if (document.activeElement === document.body) {
-      area.current?.querySelector<HTMLElement>("input, button")?.focus();
+      area.current
+        ?.querySelector<HTMLElement>("input, button")
+        ?.focus({ preventScroll: true });
     }
+    usando.current = conferindo; // a resposta ainda pode trocar o que está na tela
   }, [aberto, codigo, conferindo]);
 
   function aplicar() {
-    const novo = digitado.trim().toUpperCase();
-    setErro(novo ? "" : traduzirRecusa({ erro: "cupom_invalido" }));
-    if (novo) aoMudar({ codigo: novo, desconto: 0 });
-  }
-
-  function abrir() {
-    setDigitado("");
-    setErro("");
-    setAberto(true);
+    usando.current = true;
+    setDigitado(null);
+    cupom.aplicar(valor);
   }
 
   return (
-    <fieldset ref={area} disabled={travado} className="min-w-0">
-      {conferindo ? (
-        <p role="status" className="flex min-h-11 items-center">
-          Conferindo o cupom...
-        </p>
-      ) : cupom ? (
+    <div ref={area}>
+      {codigo ? (
         <div className="flex items-center justify-between gap-2">
-          <p role="status" className="min-w-0 font-medium text-green-800 wrap-anywhere">
-            Cupom {cupom.codigo} aplicado
+          <p role="status" className="min-w-0 wrap-anywhere">
+            {conferindo ? (
+              "Conferindo o cupom..."
+            ) : espera ? (
+              <>
+                <span className="font-medium">Cupom {codigo}</span>
+                <span className="block">{espera}</span>
+              </>
+            ) : (
+              <span className="font-medium text-green-800">Cupom {codigo} aplicado</span>
+            )}
           </p>
           <button
             type="button"
             className="botao-leve"
-            aria-label={`Remover o cupom ${cupom.codigo}`}
+            aria-label={`Remover o cupom ${codigo}`}
             onClick={() => {
-              setAberto(false);
-              aoMudar(undefined);
+              usando.current = true;
+              cupom.tirar();
             }}
           >
             Remover
           </button>
         </div>
       ) : aberto ? (
-        <Campo rotulo="Código do cupom" erro={erro}>
+        <Campo rotulo="Código do cupom" erro={recusa?.erro}>
           {(props) => (
             <div className="flex gap-2">
               <input
                 {...props}
                 className={`${props.className} uppercase`}
-                autoFocus
                 autoComplete="off"
                 autoCapitalize="characters"
                 spellCheck={false}
                 enterKeyHint="done"
-                value={digitado}
+                value={valor}
                 onChange={(e) => setDigitado(e.target.value)}
                 onKeyDown={(e) => {
-                  // Sem isto, o Enter enviaria o pedido.
                   if (e.key !== "Enter") return;
+                  // Sem isto, o mesmo Enter apertaria o Remover, que recebe o foco.
                   e.preventDefault();
                   aplicar();
                 }}
@@ -146,11 +94,14 @@ export function CupomDoPedido({
         <button
           type="button"
           className="botao-leve border border-stone-300"
-          onClick={abrir}
+          onClick={() => {
+            usando.current = true;
+            setDigitado("");
+          }}
         >
           Adicionar cupom
         </button>
       )}
-    </fieldset>
+    </div>
   );
 }

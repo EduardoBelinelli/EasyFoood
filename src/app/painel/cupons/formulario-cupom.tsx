@@ -11,16 +11,18 @@ import {
 } from "react";
 import { Janela } from "@/componentes/janela";
 import {
+  PUBLICOS,
   validarCupom,
   type Cupom,
   type DigitadoCupom,
   type ErrosCupom,
+  type Publico,
   type TipoCupom,
 } from "@/lib/cupons";
 import { centavosParaTexto } from "@/lib/dinheiro";
 import { BotoesFormulario, Campo } from "../cardapio/campo";
-import { salvarCupom } from "./acoes";
-import { ERRO_SALVAR } from "./mensagens";
+import { salvarCupom } from "../loja/acoes";
+import { ERRO_SALVAR } from "../loja/mensagens";
 
 const VAZIO: DigitadoCupom = {
   codigo: "",
@@ -30,6 +32,7 @@ const VAZIO: DigitadoCupom = {
   pedidoMinimo: "",
   limiteUsos: "",
   umaVez: false,
+  publico: "todos",
 };
 
 function paraDigitar(cupom: Cupom): DigitadoCupom {
@@ -43,6 +46,7 @@ function paraDigitar(cupom: Cupom): DigitadoCupom {
     pedidoMinimo: minimo > 0 ? centavosParaTexto(minimo) : "",
     limiteUsos: `${cupom.limite_usos ?? ""}`,
     umaVez: cupom.uma_vez_por_cliente,
+    publico: cupom.publico,
   };
 }
 
@@ -90,7 +94,7 @@ export function FormularioCupom({
   }
 
   const campo = (
-    nome: Exclude<keyof DigitadoCupom, "tipo" | "umaVez">,
+    nome: Exclude<keyof DigitadoCupom, "tipo" | "umaVez" | "publico">,
     rotulo: string,
     extras: InputHTMLAttributes<HTMLInputElement> & { ref?: Ref<HTMLInputElement> },
   ) => (
@@ -158,6 +162,23 @@ export function FormularioCupom({
             />
             Uma vez por cliente
           </label>
+          <div className="sm:col-span-2">
+            <Campo rotulo="Quem pode usar" erro={erros.publico}>
+              {(props) => (
+                <select
+                  {...props}
+                  value={digitado.publico}
+                  onChange={(e) => mudar({ publico: e.target.value as Publico })}
+                >
+                  {Object.entries(PUBLICOS).map(([publico, nome]) => (
+                    <option key={publico} value={publico}>
+                      {nome}
+                    </option>
+                  ))}
+                </select>
+              )}
+            </Campo>
+          </div>
         </fieldset>
         {erroGeral && (
           <p role="alert" className="text-red-700">

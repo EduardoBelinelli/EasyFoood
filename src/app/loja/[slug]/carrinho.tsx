@@ -6,11 +6,14 @@ import { centavosParaTexto } from "@/lib/dinheiro";
 import { traduzirRecusa } from "@/lib/pedido";
 import { avisoFora } from "@/lib/pedir-de-novo";
 import { FotoOuDesenho } from "./cartao-produto";
+import { CupomDoPedido } from "./cupom-do-pedido";
 import { Quantidade } from "./quantidade";
 import type { useCarrinho } from "./usar-carrinho";
+import type { useCupom } from "./usar-cupom";
 
 type Props = {
   carrinho: ReturnType<typeof useCarrinho>;
+  cupom: ReturnType<typeof useCupom>;
   /** Produtos de "Pedir de novo" que saíram do cardápio. */
   fora?: string[];
   /** Por que não dá para continuar agora, se for o caso. */
@@ -24,6 +27,7 @@ type Props = {
 /** O conteúdo do carrinho, igual na janela e ao lado dos produtos. */
 export function Carrinho({
   carrinho,
+  cupom,
   fora = [],
   impedimento,
   aoEditar,
@@ -107,10 +111,29 @@ export function Carrinho({
       </ul>
       {linhas.length > 0 && (
         <>
-          <p className="flex justify-between text-lg font-bold">
-            <span>Subtotal</span>
-            <span>{centavosParaTexto(subtotal)}</span>
-          </p>
+          <CupomDoPedido cupom={cupom} />
+          <div className="flex flex-col gap-1 *:flex *:justify-between *:last:text-lg *:last:font-bold">
+            <p>
+              <span>Subtotal</span>
+              <span>{centavosParaTexto(subtotal)}</span>
+            </p>
+            {cupom.comDesconto && (
+              <>
+                <p>
+                  <span>Desconto</span>
+                  <span>
+                    {cupom.conferindo
+                      ? "Conferindo..."
+                      : centavosParaTexto(-cupom.desconto)}
+                  </span>
+                </p>
+                <p>
+                  <span>Total dos produtos</span>
+                  <span>{centavosParaTexto(subtotal - cupom.desconto)}</span>
+                </p>
+              </>
+            )}
+          </div>
           {esgotado && (
             <p role="alert" className="text-red-700">
               {traduzirRecusa({

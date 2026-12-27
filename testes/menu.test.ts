@@ -54,6 +54,7 @@ describe("menu do painel", () => {
     ["/painel", "Pedidos"],
     ["/painel/dashboard", "Dashboard"],
     ["/painel/cardapio", "Cardápio"],
+    ["/painel/cupons", "Cupons"],
     ["/painel/loja", "Loja"],
   ])("em %s, só %s está marcado, e todos têm nome", (caminho, atual) => {
     tela.caminho = caminho;
@@ -62,6 +63,7 @@ describe("menu do painel", () => {
         "Pedidos /painel",
         "Dashboard /painel/dashboard",
         "Cardápio /painel/cardapio",
+        "Cupons /painel/cupons",
         "Loja /painel/loja",
       ].map((item) => (item.startsWith(`${atual} `) ? `*${item}` : item)),
     );
@@ -73,6 +75,7 @@ describe("menu do painel", () => {
     expect([...html.matchAll(/title="([^"]*)"/g)].map(([, dica]) => dica)).toEqual([
       "Dashboard",
       "Cardápio",
+      "Cupons",
       "Loja",
     ]);
   });
@@ -82,6 +85,7 @@ describe("menu do cliente", () => {
   const com = (atual: string) =>
     [
       "Cardápio /loja/x-tudo",
+      "Cupons /loja/x-tudo/cupons",
       "Meus pedidos /loja/x-tudo/pedidos",
       "Perfil /loja/x-tudo/perfil",
     ].map((item) => (item.startsWith(`${atual} /`) ? `*${item}` : item));
@@ -90,6 +94,7 @@ describe("menu do cliente", () => {
 
   it.each([
     ["/loja/x-tudo", NO_CARDAPIO],
+    ["/loja/x-tudo/cupons", com("Cupons")],
     ["/loja/x-tudo/pedidos", NOS_PEDIDOS],
     ["/loja/x-tudo/perfil", com("Perfil")],
     ["/pedido/50000000-0000-4000-8000-000000000007", NOS_PEDIDOS],

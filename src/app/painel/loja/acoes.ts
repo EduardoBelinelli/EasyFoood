@@ -242,7 +242,7 @@ export async function salvarCupom(
     console.error("Falha ao salvar o cupom:", error.code, error.message);
     return falha;
   }
-  revalidatePath("/painel/loja");
+  revalidatePath("/painel/cupons");
   return { ok: true };
 }
 
@@ -265,7 +265,7 @@ export async function mudarCupomAtivo(
     console.error("Falha ao mudar o cupom:", error.code, error.message);
     return FALHA;
   }
-  revalidatePath("/painel/loja");
+  revalidatePath("/painel/cupons");
   return { ok: true };
 }
 
@@ -283,7 +283,7 @@ export async function excluirCupom(id: string): Promise<Resultado> {
     console.error("Falha ao excluir o cupom:", error.code, error.message);
     return FALHA;
   }
-  revalidatePath("/painel/loja");
+  revalidatePath("/painel/cupons");
   return { ok: true };
 }
 

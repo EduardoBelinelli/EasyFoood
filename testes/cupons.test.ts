@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { conferirCupom, enviarPedido } from "@/app/loja/[slug]/acoes";
 import { excluirCupom, mudarCupomAtivo, salvarCupom } from "@/app/painel/loja/acoes";
-import { Cupons } from "@/app/painel/loja/cupons";
+import { Cupons } from "@/app/painel/cupons/cupons";
 import { CartaoPedido } from "@/app/painel/pedidos/cartao-pedido";
 import { DetalhesPedido } from "@/app/painel/pedidos/detalhes-pedido";
 import { Acompanhamento } from "@/app/pedido/[codigo]/acompanhamento";
@@ -26,7 +26,7 @@ const CHAVE = "30000000-0000-4000-8000-000000000003";
 const CONTA = "40000000-0000-4000-8000-000000000004";
 
 // Banco de mentira: anota os comandos e devolve a resposta combinada. A regra do cupom
-// fica no banco (sql/017); aqui se confere o que vai para ele e o que volta.
+// fica no banco (sql/017 e sql/018); aqui se confere o que vai para ele e o que volta.
 const { comandos, banco, rpc, exigirDono, buscarConta, vencerCardapio } = vi.hoisted(() => ({
   comandos: [] as [string, ...unknown[]][],
   banco: { resposta: {} as { error?: { code: string; message: string } } },
@@ -77,11 +77,12 @@ beforeEach(() => {
 
 const digitado: DigitadoCupom = {
   ...{ codigo: "natal10", tipo: "porcentagem", desconto: "10" },
-  ...{ validoAte: "", pedidoMinimo: "", limiteUsos: "", umaVez: false },
+  ...{ validoAte: "", pedidoMinimo: "", limiteUsos: "", umaVez: false, publico: "todos" },
 };
 const dados = {
   ...{ codigo: "NATAL10", tipo: "porcentagem", desconto: 10, pedido_minimo_centavos: 0 },
   ...{ valido_ate: null, limite_usos: null, uma_vez_por_cliente: false },
+  publico: "todos",
 };
 
 describe("validarCupom", () => {
@@ -92,6 +93,8 @@ describe("validarCupom", () => {
     [{ tipo: "valor", desconto: "R$ 5,50" }, { tipo: "valor", desconto: 550 }],
     [{ validoAte: "2028-02-29" }, { valido_ate: "2028-02-29" }],
     [{ pedidoMinimo: "30" }, { pedido_minimo_centavos: 3000 }],
+    [{ publico: "com_conta" }, { publico: "com_conta" }],
+    [{ publico: "sem_conta" }, { publico: "sem_conta" }],
     [{ limiteUsos: "50", umaVez: true }, { limite_usos: 50, uma_vez_por_cliente: true }],
   ])("aceita %j", (mudanca, esperado) => {
     expect(validarCupom({ ...digitado, ...mudanca })).toEqual({
@@ -118,6 +121,9 @@ describe("validarCupom", () => {
     ["pedidoMinimo", { pedidoMinimo: "abc" }],
     ["limiteUsos", { limiteUsos: "0" }],
     ["limiteUsos", { limiteUsos: "1,5" }],
+    ["publico", { publico: "vip" }],
+    ["publico", { publico: undefined }],
+    ["publico", { publico: "toString" }],
   ])("aponta erro em %s: %j", (campo, mudanca) => {
     const resultado = validarCupom({ ...digitado, ...mudanca } as never);
     expect(resultado.ok ? [] : Object.keys(resultado.erros)).toEqual([campo]);
@@ -133,12 +139,13 @@ describe("painel", () => {
   const cupom: CupomNaLista = {
     ...{ id: CUPOM, codigo: "NATAL10", tipo: "porcentagem", desconto: 10, ativo: true },
     ...{ pedido_minimo_centavos: 3000, valido_ate: "2026-12-31", limite_usos: 50 },
-    ...{ uma_vez_por_cliente: true, usos: 12, situacao: null },
+    ...{ uma_vez_por_cliente: true, publico: "todos", usos: 12, situacao: null },
   };
   const simples = {
     tipo: "valor" as const,
     ...{ desconto: 500, pedido_minimo_centavos: 0, valido_ate: null },
     ...{ limite_usos: null, uma_vez_por_cliente: false, usos: 0 },
+    publico: "todos" as const,
   };
 
   it("mostra só as regras que o cupom tem e os usos", () => {
@@ -147,6 +154,14 @@ describe("painel", () => {
     );
     expect(resumoDoCupom(simples)).toBe("R$ 5,00 de desconto, 0 usos");
     expect(resumoDoCupom({ ...simples, usos: 1 })).toBe("R$ 5,00 de desconto, 1 uso");
+  });
+
+  it("diz quem pode usar junto das outras regras; para todos, nada", () => {
+    const fim = (publico: CupomNaLista["publico"]) =>
+      resumoDoCupom({ ...cupom, publico }).split("50 usos, ")[1];
+    expect(fim("todos")).toBe("uma vez por cliente");
+    expect(fim("com_conta")).toBe("uma vez por cliente, só quem tem conta");
+    expect(fim("sem_conta")).toBe("uma vez por cliente, só quem não tem conta");
   });
 
   it.each([
@@ -227,7 +242,12 @@ describe("painel", () => {
   });
 });
 
-const mensagens: [object, string][] = [
+const mensagens: [{ erro: string; minimo_centavos?: number }, string][] = [
+  [
+    { erro: "cupom_so_com_conta" },
+    "Este cupom é só para quem tem conta. Entre ou crie a sua em Perfil.",
+  ],
+  [{ erro: "cupom_so_sem_conta" }, "Este cupom é só para quem compra sem conta."],
   [{ erro: "cupom_invalido" }, "Cupom inválido."],
   [{ erro: "cupom_vencido" }, "Este cupom venceu."],
   [{ erro: "cupom_esgotado" }, "Este cupom já acabou."],
@@ -244,6 +264,10 @@ const mensagens: [object, string][] = [
     "Você já usou este cupom. Se o pedido ainda não foi pago, abra em Meus pedidos.",
   ],
 ];
+
+/** Nestas, o cupom fica no carrinho, à espera do valor. */
+const faltaValor = ({ erro }: { erro: string }) =>
+  ["cupom_abaixo_do_minimo", "cupom_acima_do_desconto"].includes(erro);
 
 describe("conferirCupom", () => {
   it("manda a conta da sessão e devolve só o código e o desconto", async () => {
@@ -266,7 +290,10 @@ describe("conferirCupom", () => {
   it.each(mensagens)("%j", async (recusa, erro) => {
     expect(traduzirRecusa(recusa)).toBe(erro);
     rpc.mockResolvedValue({ data: recusa, error: null });
-    expect(await conferirCupom("x-tudo", "NATAL10", 400, "")).toEqual({ ok: false, erro });
+    expect(await conferirCupom("x-tudo", "NATAL10", 400, "")).toEqual({
+      ...{ ok: false, erro },
+      espera: faltaValor(recusa),
+    });
   });
 
   it("falha do banco ou da conta vira aviso; valor estranho nem chega ao banco", async () => {
@@ -318,9 +345,12 @@ describe("enviarPedido com cupom", () => {
     expect(rpc.mock.lastCall![1].p_cupom).toBeUndefined();
   });
 
-  it.each(mensagens)("recusa %j: diz o motivo e tira o cupom", async (recusa, geral) => {
+  it.each(mensagens)("recusa %j: diz o motivo e, se não falta só valor, tira o cupom", async (recusa, geral) => {
     rpc.mockResolvedValue({ data: recusa, error: null });
-    expect(await enviar()).toEqual({ ok: false, geral, cupom: "sai" });
+    expect(await enviar()).toEqual({
+      ...{ ok: false, geral },
+      cupom: faltaValor(recusa) ? "confere" : "sai",
+    });
   });
 
   it("outra recusa mantém o cupom e pede nova conferência; falha não mexe nele", async () => {

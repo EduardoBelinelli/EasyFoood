@@ -223,7 +223,7 @@ export function PainelPedidos({ lojaId, nomeLoja, inicial }: Props) {
         </p>
       )}
 
-      <div role="group" aria-label="Etapas" className="-mx-4 mb-4 flex gap-1 overflow-x-auto px-4 py-1 md:mx-0 md:px-1">
+      <div role="group" aria-label="Etapas" className="-mx-4 mb-4 flex gap-1 overflow-x-auto px-4 py-1 group-data-urgencia:[scrollbar-color:var(--color-red-300)_transparent] md:mx-0 md:px-1">
         <Aba
           className="grow xl:grow-0"
           atual={vendoUrgentes}

@@ -1377,6 +1377,7 @@ describe("pedir de novo", () => {
     const html = renderToStaticMarkup(
       createElement(Carrinho, {
         carrinho: { linhas: [], itens: [], subtotal: 0, quantidade: 0, mudar() {} },
+        cupom: { codigo: null, desconto: 0, recusa: null } as never,
         fora: ["Suco"],
         aoEditar() {},
         aoContinuar() {},

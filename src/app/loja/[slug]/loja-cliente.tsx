@@ -18,6 +18,7 @@ import { DetalhesProduto } from "./detalhes-produto";
 import { Finalizar, type ContaNoPedido, type DigitadoNaTela } from "./finalizar";
 import { TopoLoja } from "./topo-loja";
 import { useCarrinho } from "./usar-carrinho";
+import { useCupom } from "./usar-cupom";
 import { useTelaLarga } from "./usar-tela-larga";
 
 const FECHADA = "Estamos fechados agora.";
@@ -35,7 +36,7 @@ export function LojaCliente({ cardapio, conta }: Props) {
     [categorias],
   );
   const carrinho = useCarrinho(slug, produtos);
-  // Quem veio de "Pedir de novo" encontra o carrinho aberto.
+  // Quem veio de "Pedir de novo" ou de "Usar cupom" encontra o carrinho aberto.
   const [fora] = useState(() => recadoParaAbrir(slug));
   const [janela, setJanela] = useState<
     | { produto: ProdutoCliente; editando?: number } // a posição no carrinho
@@ -54,6 +55,7 @@ export function LojaCliente({ cardapio, conta }: Props) {
     referencia: "",
     observacao: "",
   });
+  const cupom = useCupom(slug, carrinho, digitado.telefone);
   const [filtro, setFiltro] = useState(TODOS);
   const busca = "busca" in filtro ? filtro.busca : "";
   const marcada = categoriaMarcada(categorias, filtro);
@@ -100,7 +102,10 @@ export function LojaCliente({ cardapio, conta }: Props) {
   const voltarAoCarrinho = () => setJanela(telaLarga ? null : "carrinho");
   const editar = (editando: number) =>
     setJanela({ produto: carrinho.linhas[editando].produto, editando });
-  const finalizar = () => setJanela("finalizar");
+  const finalizar = () => {
+    cupom.esquecerRecusa(); // já foi lida no carrinho
+    setJanela("finalizar");
+  };
 
   return (
     <div
@@ -113,6 +118,11 @@ export function LojaCliente({ cardapio, conta }: Props) {
         {!aberta && (
           <p role="status" className="cartao mb-4 font-medium">
             {FECHADA}
+          </p>
+        )}
+        {cupom.codigo && carrinho.quantidade === 0 && (
+          <p role="status" className="cartao mb-4 font-medium wrap-anywhere">
+            Cupom {cupom.codigo} guardado. Ele entra quando você adicionar um produto.
           </p>
         )}
 
@@ -205,6 +215,7 @@ export function LojaCliente({ cardapio, conta }: Props) {
               </h2>
               <Carrinho
                 carrinho={carrinho}
+                cupom={cupom}
                 fora={fora}
                 impedimento={aberta ? null : FECHADA}
                 aoEditar={editar}
@@ -227,6 +238,7 @@ export function LojaCliente({ cardapio, conta }: Props) {
         <Janela titulo="Seu carrinho" travada={false} aoFechar={fechar}>
           <Carrinho
             carrinho={carrinho}
+            cupom={cupom}
             fora={fora}
             aoEditar={editar}
             aoContinuar={finalizar}
@@ -238,6 +250,7 @@ export function LojaCliente({ cardapio, conta }: Props) {
         <Finalizar
           cardapio={cardapio}
           carrinho={carrinho}
+          cupom={cupom}
           conta={conta}
           digitado={digitado}
           aoMudar={(parte) => setDigitado((antes) => ({ ...antes, ...parte }))}

@@ -9,10 +9,10 @@ export function BotaoCarrinho({ quantidade, subtotal, aoAbrir }: Props) {
   return (
     <button
       type="button"
-      // O menu procura por isto para abrir espaço (globals.css). "Longo": de R$ 1.000 para cima.
-      data-ver-carrinho={subtotal < 100_000 ? "curto" : "longo"}
+      // O menu procura por isto para abrir espaço (globals.css). "Longo": de R$ 100 para cima.
+      data-ver-carrinho={subtotal < 10_000 ? "curto" : "longo"}
       aria-label={`Ver carrinho, ${quantidade} ${quantidade === 1 ? "item" : "itens"}, ${valor}`}
-      className="fixed right-3 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-10 flex h-[calc(3.5rem+2px)] items-center gap-3 rounded-full bg-destaque px-3.5 text-sm font-semibold whitespace-nowrap text-white shadow-lg hover:bg-destaque-forte lg:hidden"
+      className="fixed right-3 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-10 flex h-[calc(3.5rem+2px)] items-center gap-3 rounded-full bg-destaque px-3.5 text-sm font-semibold whitespace-nowrap text-white shadow-lg hover:bg-destaque-forte lg:hidden aperto:flex-col aperto:justify-center aperto:gap-0.5 aperto:px-2.5 aperto:text-[0.6875rem] aperto:leading-none"
       onClick={aoAbrir}
     >
       <span className="relative">

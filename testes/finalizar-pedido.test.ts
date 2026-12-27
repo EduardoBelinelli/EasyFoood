@@ -38,6 +38,9 @@ vi.mock("react", async (original) => ({
 vi.mock("next/navigation", () => ({ useRouter: () => ({}), unstable_rethrow: () => {} }));
 vi.mock("@/app/loja/[slug]/acoes", () => ({ enviarPedido }));
 vi.mock("@/app/loja/[slug]/usar-carrinho", () => ({ useCarrinho: () => carrinho }));
+vi.mock("@/app/loja/[slug]/usar-cupom", () => ({
+  useCupom: () => ({ codigo: null, desconto: 0, recusa: null, esquecerRecusa() {} }),
+}));
 vi.mock("@/app/loja/[slug]/usar-tela-larga", () => ({ useTelaLarga: () => false }));
 
 type Elemento = ReactElement<Record<string, unknown> & { children?: ReactNode }>;

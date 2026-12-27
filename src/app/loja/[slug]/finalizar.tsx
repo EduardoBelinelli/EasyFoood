@@ -23,9 +23,9 @@ import {
 } from "@/lib/pedido";
 import { guardarPedido } from "@/lib/pedidos-navegador";
 import { enviarPedido } from "./acoes";
-import { CupomDoPedido, type CupomNoPedido } from "./cupom-do-pedido";
 import { TextoEndereco } from "./texto-endereco";
 import type { useCarrinho } from "./usar-carrinho";
+import type { useCupom } from "./usar-cupom";
 
 export type ContaNoPedido = Pick<ContaCompleta, "nome" | "telefone" | "enderecos">;
 
@@ -36,12 +36,12 @@ export type DigitadoNaTela = DigitadoPedido & {
   favorito?: string;
   /** Salvar na conta o endereço digitado. */
   favoritar?: boolean;
-  cupom?: CupomNoPedido;
 };
 
 type Props = {
   cardapio: CardapioCliente;
   carrinho: ReturnType<typeof useCarrinho>;
+  cupom: ReturnType<typeof useCupom>;
   /** Vazia para quem não entrou. */
   conta?: ContaNoPedido | null;
   digitado: DigitadoNaTela;
@@ -54,6 +54,7 @@ type Props = {
 export function Finalizar({
   cardapio,
   carrinho,
+  cupom,
   conta,
   digitado,
   aoMudar,
@@ -68,7 +69,7 @@ export function Finalizar({
 
   const { itens, subtotal } = carrinho;
   const entrega = cardapio.aceitaEntrega && digitado.tipo === "entrega";
-  const { favorito, favoritar, cupom, ...doPedido } = digitado;
+  const { favorito, favoritar, ...doPedido } = digitado;
   const favoritos = conta?.enderecos ?? [];
   // O bairro pausado não está no cardápio.
   const atendido = ({ bairroId }: EnderecoFavorito) =>
@@ -82,10 +83,7 @@ export function Finalizar({
   const { bairroId, rua, numero, referencia } = escolhido ?? digitado;
   // Se o bairro saiu da lista, volta para "Escolha o bairro".
   const bairro = cardapio.bairros.find(({ id }) => id === bairroId);
-  // O desconto só vale para os produtos que o servidor conferiu.
-  const conferindo = cupom !== undefined && cupom.subtotal !== subtotal;
-  const desconto = cupom && !conferindo ? cupom.desconto : 0;
-  const total = subtotal - desconto + (entrega && bairro ? bairro.taxaCentavos : 0);
+  const total = subtotal - cupom.desconto + (entrega && bairro ? bairro.taxaCentavos : 0);
   const minimo = cardapio.pedidoMinimoCentavos;
   const falta = entrega ? minimo - subtotal : 0;
 
@@ -102,7 +100,9 @@ export function Finalizar({
     setErros(validacao.ok ? {} : validacao.erros);
     if (!validacao.ok) return;
 
-    const chave = chaveDoEnvio(JSON.stringify([validacao.dados, itens, cupom?.codigo]));
+    // Sem chegar ao valor mínimo do cupom, o pedido vai sem ele.
+    const codigo = (cupom.aplicado && cupom.codigo) || undefined;
+    const chave = chaveDoEnvio(JSON.stringify([validacao.dados, itens, codigo]));
     iniciar(async () => {
       try {
         const resposta = await enviarPedido(
@@ -112,21 +112,19 @@ export function Finalizar({
           itens,
           total,
           escolhido ? "ja-favorito" : favoritar ? "favoritar" : undefined,
-          cupom?.codigo,
+          codigo,
         );
         if (resposta.ok) {
           setEnviado(true);
           if (!resposta.naConta) guardarPedido(cardapio.slug, resposta.codigo);
           carrinho.mudar([]);
+          cupom.tirar();
           router.push(`/pedido/${resposta.codigo}`);
         } else {
           setErros(resposta.erros ?? {});
           setErroGeral(resposta.geral ?? "");
-          if (cupom && resposta.cupom) {
-            const { codigo } = cupom;
-            const deNovo = resposta.cupom === "confere";
-            aoMudar({ cupom: deNovo ? { codigo, desconto: 0 } : undefined });
-          }
+          if (resposta.cupom === "sai") cupom.tirar();
+          if (resposta.cupom === "confere") cupom.conferirDeNovo();
         }
       } catch (falha) {
         unstable_rethrow(falha);
@@ -304,21 +302,14 @@ export function Finalizar({
           })}
         </fieldset>
 
-        <CupomDoPedido
-          slug={cardapio.slug}
-          cupom={cupom}
-          subtotal={subtotal}
-          telefone={digitado.telefone}
-          travado={enviando}
-          aoMudar={(novo) => aoMudar({ cupom: novo })}
-        />
-
         <dl className="flex flex-col gap-1 border-t border-stone-200 pt-3">
           <Valor rotulo="Subtotal" valor={centavosParaTexto(subtotal)} />
-          {cupom && (
+          {(cupom.conferindo || cupom.aplicado) && (
             <Valor
-              rotulo="Desconto"
-              valor={conferindo ? "Conferindo..." : centavosParaTexto(-desconto)}
+              rotulo={`Desconto (${cupom.codigo})`}
+              valor={
+                cupom.conferindo ? "Conferindo..." : centavosParaTexto(-cupom.desconto)
+              }
             />
           )}
           {entrega && (
@@ -346,12 +337,17 @@ export function Finalizar({
             {erroGeral}
           </p>
         )}
+        {cupom.recusa && (
+          <p role="alert" className="text-red-700">
+            {cupom.recusa.erro}
+          </p>
+        )}
         <button
           type="submit"
           className="botao"
           disabled={
             enviando ||
-            conferindo ||
+            cupom.conferindo ||
             !cardapio.aberta ||
             itens.length === 0 ||
             falta > 0
@@ -375,8 +371,8 @@ export function Finalizar({
 function Valor({ rotulo, valor }: { rotulo: string; valor: string }) {
   return (
     <div className="flex justify-between gap-3">
-      <dt>{rotulo}</dt>
-      <dd>{valor}</dd>
+      <dt className="min-w-0 wrap-anywhere">{rotulo}</dt>
+      <dd className="shrink-0">{valor}</dd>
     </div>
   );
 }

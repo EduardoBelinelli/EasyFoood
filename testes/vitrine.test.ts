@@ -53,6 +53,9 @@ vi.mock("next/cache", () => ({ refresh: vi.fn() }));
 vi.mock("next/headers", () => ({ cookies: async () => new Map() }));
 vi.mock("@/lib/supabase/secreta", () => ({ criarClienteSecreto: () => ({ rpc }) }));
 vi.mock("@/app/loja/[slug]/usar-carrinho", () => ({ useCarrinho: () => carrinho }));
+vi.mock("@/app/loja/[slug]/usar-cupom", () => ({
+  useCupom: () => ({ codigo: null, desconto: 0, recusa: null, esquecerRecusa() {} }),
+}));
 vi.mock("@/app/loja/[slug]/usar-tela-larga", () => ({ useTelaLarga: () => false }));
 
 const produto = (id: string, mudanca: Partial<ProdutoCliente> = {}): ProdutoCliente => ({
@@ -234,6 +237,7 @@ describe("carrinho", () => {
     return renderToStaticMarkup(
       createElement(Carrinho, {
         ...{ carrinho: carrinho as never, aoEditar() {}, aoContinuar() {} },
+        cupom: { codigo: null, desconto: 0, recusa: null } as never,
       }),
     );
   };

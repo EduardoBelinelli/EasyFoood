@@ -61,6 +61,13 @@ export const ICONE_ESTRELA = (
   </Icone>
 );
 
+export const ICONE_ETIQUETA = (
+  <Icone>
+    <path d="M3.5 5v6.6l8.9 8.9a1.5 1.5 0 0 0 2.1 0l6-6a1.5 1.5 0 0 0 0-2.1L11.6 3.5H5A1.5 1.5 0 0 0 3.5 5z" />
+    <circle cx="8" cy="8" r="1.25" />
+  </Icone>
+);
+
 export const ICONE_FACHADA = (
   <Icone>
     <path d="M5 3.5h14L21 9a3 3 0 0 1-6 0 3 3 0 0 1-6 0 3 3 0 0 1-6 0z" />

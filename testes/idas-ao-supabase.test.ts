@@ -277,14 +277,13 @@ describe("idas ao mesmo tempo", () => {
     expect(await resposta).toMatchObject({ ok: true, dados: { podeCadastrar: true } });
   });
 
-  it("a página Loja busca bairros, entregadores, cupons e funcionário juntos", async () => {
+  it("a página Loja busca bairros, entregadores e funcionário juntos", async () => {
     const soltar = segurar("GET /rest/v1/lojas");
     const { default: PaginaLoja } = await import("@/app/painel/loja/page");
     const pagina = PaginaLoja();
     await vi.waitFor(() =>
       expect(idas.filter((ida) => !ida.endsWith("/lojas")).sort()).toEqual([
         "GET /rest/v1/bairros_entrega",
-        "GET /rest/v1/cupons",
         "GET /rest/v1/entregadores",
         "GET /rest/v1/funcionarios",
       ]),

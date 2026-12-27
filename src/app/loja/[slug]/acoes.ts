@@ -29,7 +29,10 @@ type ResultadoPedido =
 
 export type RespostaCupom =
   | { ok: true; codigo: string; desconto: number }
-  | { ok: false; erro: string };
+  /** espera: o cupom fica no carrinho e vale quando os produtos chegarem ao valor. */
+  | { ok: false; erro: string; espera?: boolean };
+
+const FALTA_VALOR = ["cupom_abaixo_do_minimo", "cupom_acima_do_desconto"];
 
 /**
  * O desconto deste cupom, para mostrar antes do envio. O subtotal é o da tela: o que vale
@@ -71,7 +74,10 @@ export async function conferirCupom(
     console.error("Falha ao conferir o cupom:", error.code, error.message);
     return falha;
   }
-  if (!data?.codigo) return { ok: false, erro: traduzirRecusa(data ?? {}) };
+  if (!data?.codigo) {
+    const erro = traduzirRecusa(data ?? {});
+    return { ok: false, erro, espera: FALTA_VALOR.includes(data?.erro) };
+  }
   return { ok: true, codigo: data.codigo, desconto: data.desconto_centavos };
 }
 
@@ -141,7 +147,8 @@ export async function enviarPedido(
     refresh();
     const geral = traduzirRecusa(data ?? {});
     if (!cupom) return { ok: false, geral };
-    const recusado = String(data?.erro).startsWith("cupom_");
+    const recusado =
+      String(data?.erro).startsWith("cupom_") && !FALTA_VALOR.includes(data?.erro);
     return { ok: false, geral, cupom: recusado ? "sai" : "confere" };
   }
   if (conta && dados.endereco && usoDoEndereco) {

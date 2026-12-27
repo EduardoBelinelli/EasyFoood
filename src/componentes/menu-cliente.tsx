@@ -2,11 +2,17 @@
 
 import { usePathname } from "next/navigation";
 import { BarraMenu } from "./barra-menu";
-import { ICONE_COMANDA, ICONE_PESSOA, ICONE_TALHERES } from "./icones";
+import {
+  ICONE_COMANDA,
+  ICONE_ETIQUETA,
+  ICONE_PESSOA,
+  ICONE_TALHERES,
+} from "./icones";
 
 /** Na loja e na tela do pedido, que conta como "Meus pedidos". */
 export function MenuCliente({ slug }: { slug: string }) {
   const cardapio = `/loja/${slug}`;
+  const cupons = `${cardapio}/cupons`;
   const pedidos = `${cardapio}/pedidos`;
   const perfil = `${cardapio}/perfil`;
   const caminho = usePathname();
@@ -17,10 +23,11 @@ export function MenuCliente({ slug }: { slug: string }) {
         rotulo="Menu da loja"
         itens={[
           { href: cardapio, nome: "Cardápio", icone: ICONE_TALHERES },
+          { href: cupons, nome: "Cupons", icone: ICONE_ETIQUETA },
           { href: pedidos, nome: "Meus pedidos", icone: ICONE_COMANDA },
           { href: perfil, nome: "Perfil", icone: ICONE_PESSOA },
         ]}
-        atual={caminho === cardapio || caminho === perfil ? caminho : pedidos}
+        atual={[cardapio, cupons, perfil].includes(caminho) ? caminho : pedidos}
         lugar="pointer-events-auto col-start-2 min-w-0"
       />
     </div>

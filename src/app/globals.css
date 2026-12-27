@@ -15,6 +15,19 @@
   --color-destaque-claro: color-mix(in oklab, var(--color-destaque) 10%, white);
 }
 
+/* Onde nem o menu só com ícones cabe ao lado do botão do carrinho, o botão põe o valor
+   embaixo do ícone. "longo": de R$ 100 para cima. */
+@custom-variant aperto {
+  @media (width < 22.5rem) {
+    @slot;
+  }
+  @media (width < 24rem) {
+    &[data-ver-carrinho="longo"] {
+      @slot;
+    }
+  }
+}
+
 @layer base {
   body {
     @apply bg-stone-50 text-stone-900 antialiased;
@@ -84,12 +97,12 @@
       }
     }
     /* Até estas larguras, o menu com nome e o botão não cabem na mesma linha. */
-    @media (width < 25.5rem) {
+    @media (width < 28.5rem) {
       &:has(~ * [data-ver-carrinho]) li {
         --nome: 0fr;
       }
     }
-    @media (width < 28rem) {
+    @media (width < 31rem) {
       &:has(~ * [data-ver-carrinho="longo"]) li {
         --nome: 0fr;
       }

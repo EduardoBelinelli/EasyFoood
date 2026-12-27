@@ -197,6 +197,7 @@ describe("finalizar", () => {
       createElement(Finalizar, {
         cardapio,
         carrinho: { itens: [{}], subtotal } as never,
+        cupom: { codigo: null, desconto: 0, recusa: null } as never,
         digitado,
         aoMudar: () => {},
         chaveDoEnvio: () => "",
@@ -205,7 +206,7 @@ describe("finalizar", () => {
     );
     return {
       html,
-      valores: [...html.matchAll(/<dt>([^<]*)<\/dt><dd>([^<]*)</g)].map(([, r, v]) => `${r}: ${v}`),
+      valores: [...html.matchAll(/<dt[^>]*>([^<]*)<\/dt><dd[^>]*>([^<]*)</g)].map(([, r, v]) => `${r}: ${v}`),
       travado: /<button type="submit"[^>]*disabled/.test(html),
     };
   };

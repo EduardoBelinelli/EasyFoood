@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mudarAberta } from "@/app/painel/acoes";
 import PaginaCardapio from "@/app/painel/cardapio/page";
+import PaginaCupons from "@/app/painel/cupons/page";
 import PaginaDashboard from "@/app/painel/dashboard/page";
 import LayoutPainel from "@/app/painel/layout";
 import * as acoesLoja from "@/app/painel/loja/acoes";
@@ -161,8 +162,9 @@ describe("funcionário", () => {
     await expect(PaginaCardapio()).resolves.toBeTruthy();
   });
 
-  it("no Dashboard e na Loja, vai para /painel sem ler os dados", async () => {
+  it("no Dashboard, em Cupons e na Loja, vai para /painel sem ler os dados", async () => {
     await expect(pagina.dashboard()).rejects.toThrow("IR PARA /painel");
+    await expect(PaginaCupons()).rejects.toThrow("IR PARA /painel");
     await expect(PaginaLoja()).rejects.toThrow("IR PARA /painel");
     expect(comandos.every(([nome]) => nome.startsWith("funcionarios."))).toBe(true);
   });
@@ -230,13 +232,24 @@ describe("funcionário sem loja", () => {
 describe("dono", () => {
   beforeEach(() => entrarComo("dono"));
 
-  it("continua com os quatro itens no menu", async () => {
+  it("tem os cinco itens no menu", async () => {
     expect(itensDoMenu(await pagina.layout())).toEqual([
       "Pedidos",
       "Dashboard",
       "Cardápio",
+      "Cupons",
       "Loja",
     ]);
+  });
+
+  it("em Cupons, só lê os da loja do login", async () => {
+    const html = renderToStaticMarkup(await PaginaCupons());
+    expect(html).toContain(
+      "Os cupons ativos aparecem para os clientes na página Cupons da sua loja.",
+    );
+    expect(comandos).toContainEqual(["cupons.eq", "loja_id", LOJA]);
+    respostas.cupons = { data: null, error: { message: "x" } };
+    await expect(PaginaCupons()).rejects.toThrow("Falha ao ler os cupons");
   });
 
   it("abre e fecha a loja como antes, sem depender do SQL 011", async () => {

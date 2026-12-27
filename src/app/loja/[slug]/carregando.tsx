@@ -1,6 +1,6 @@
 import { Esqueleto } from "@/componentes/esqueleto";
 
-/** Em Meus pedidos e em Perfil. No cardápio não: lá, a loja que não existe responde 404. */
+/** Em Cupons, em Meus pedidos e em Perfil. No cardápio não: lá, a loja que não existe responde 404. */
 export default function Carregando() {
   return (
     <div className="min-h-dvh bg-stone-100">

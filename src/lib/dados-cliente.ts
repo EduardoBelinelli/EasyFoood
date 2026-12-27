@@ -5,6 +5,7 @@ import { emOrdemAlfabetica, type Bairro, type BairroCliente } from "./bairros";
 import { idValido, type Grupo } from "./cardapio";
 import { guardarPorSlug } from "./cardapio-guardado";
 import type { Etapa } from "./etapas";
+import type { CupomDoCliente } from "./cupons";
 import { enderecoFoto } from "./foto";
 import {
   faltaOpcao,
@@ -162,6 +163,33 @@ export const buscarCardapio = cache(
     };
   }),
 );
+
+/**
+ * Os cupons que este cliente pode ver agora, sem guardar: o que o dono muda vale na
+ * próxima abertura. Quem entrou não recebe os de quem não tem conta.
+ */
+export async function buscarCuponsDoCliente(
+  slug: string,
+  clienteId?: string,
+): Promise<CupomDoCliente[]> {
+  const { data, error } = await criarClienteSecreto().rpc("cupons_do_cliente", {
+    p_slug: slug,
+    p_cliente_id: clienteId ?? null,
+  });
+  if (error) throw new Error(`Falha ao ler os cupons: ${error.message}`);
+  return ((data ?? []) as CupomDoCliente[])
+    .filter(({ publico }) => !clienteId || publico !== "sem_conta")
+    .map((cupom) => ({
+      codigo: cupom.codigo,
+      tipo: cupom.tipo,
+      desconto: cupom.desconto,
+      pedido_minimo_centavos: cupom.pedido_minimo_centavos,
+      valido_ate: cupom.valido_ate,
+      uma_vez_por_cliente: cupom.uma_vez_por_cliente,
+      publico: cupom.publico,
+      ja_usado: cupom.ja_usado,
+    }));
+}
 
 export type PedidoCliente = {
   numero: number;

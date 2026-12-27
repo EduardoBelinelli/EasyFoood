@@ -5,21 +5,25 @@
 const nestaAba = new Map<string, string>();
 const ouvintes = new Set<() => void>();
 
-export function ler(chave: string): string | null {
+/** "aba": some quando a aba fecha e não aparece nas outras. */
+type Lugar = "navegador" | "aba";
+const guarda = (lugar: Lugar) => (lugar === "aba" ? sessionStorage : localStorage);
+
+export function ler(chave: string, lugar: Lugar = "navegador"): string | null {
   const copia = nestaAba.get(chave);
   if (copia !== undefined) return copia;
   try {
-    return localStorage.getItem(chave);
+    return guarda(lugar).getItem(chave);
   } catch {
     return null;
   }
 }
 
-export function guardar(chave: string, valor: unknown) {
+export function guardar(chave: string, valor: unknown, lugar: Lugar = "navegador") {
   const texto = JSON.stringify(valor);
   nestaAba.set(chave, texto);
   try {
-    localStorage.setItem(chave, texto);
+    guarda(lugar).setItem(chave, texto);
   } catch {
     // Fica só nesta aba.
   }

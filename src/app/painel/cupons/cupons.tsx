@@ -5,15 +5,14 @@ import { useConfirmacao } from "@/componentes/confirmacao";
 import { resumoDoCupom, type CupomNaLista } from "@/lib/cupons";
 import { Interruptor } from "../cardapio/interruptor";
 import { useAcao } from "../cardapio/usar-acao";
-import { excluirCupom, mudarCupomAtivo } from "./acoes";
+import { excluirCupom, mudarCupomAtivo } from "../loja/acoes";
 import { FormularioCupom } from "./formulario-cupom";
 
 export function Cupons({ cupons }: { cupons: CupomNaLista[] }) {
   const [aberto, setAberto] = useState<CupomNaLista | "novo" | null>(null);
 
   return (
-    <section className="cartao mt-6 flex flex-col gap-4">
-      <h2 className="text-lg font-bold">Cupons</h2>
+    <section className="cartao flex flex-col gap-4">
       <button
         type="button"
         className="botao self-start"
