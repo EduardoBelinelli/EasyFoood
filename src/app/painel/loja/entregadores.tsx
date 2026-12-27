@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useConfirmacao } from "@/componentes/confirmacao";
 import type { Entregador } from "@/lib/entregadores";
 import { mostrarTelefone } from "@/lib/telefone";
 import { useAcao } from "../cardapio/usar-acao";
@@ -42,10 +43,14 @@ type PropsLinha = { entregador: Entregador; aoEditar: () => void };
 function LinhaEntregador({ entregador, aoEditar }: PropsLinha) {
   const { id, nome, whatsapp } = entregador;
   const { erro, salvando, executar } = useAcao();
+  const { perguntar, confirmacao } = useConfirmacao();
 
-  function excluir() {
-    if (window.confirm(`Excluir “${nome}”?`)) executar(() => excluirEntregador(id));
-  }
+  const excluir = () =>
+    perguntar({
+      titulo: `Excluir “${nome}”?`,
+      acao: "Excluir",
+      aoConfirmar: () => executar(() => excluirEntregador(id)),
+    });
 
   return (
     <li className="border-t border-stone-200 py-2">
@@ -82,6 +87,7 @@ function LinhaEntregador({ entregador, aoEditar }: PropsLinha) {
           {erro}
         </p>
       )}
+      {confirmacao}
     </li>
   );
 }

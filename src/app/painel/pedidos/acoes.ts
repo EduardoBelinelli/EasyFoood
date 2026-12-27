@@ -1,6 +1,6 @@
 "use server";
 
-import { exigirLoja } from "@/lib/acesso";
+import { exigirLoja, exigirUsuario } from "@/lib/acesso";
 import { idValido } from "@/lib/cardapio";
 import { buscarEntregadores } from "@/lib/dados-entregadores";
 import type { Entregador } from "@/lib/entregadores";
@@ -11,14 +11,15 @@ import { ERRO_ENTREGADOR_EXCLUIDO, ERRO_ENTREGADORES } from "./mensagens";
 
 /**
  * "de" é a etapa que estava na tela: se já não for a do banco, nada é gravado. O
- * mesmo vale para o tipo, quando o passo é só da entrega ou só da retirada.
+ * mesmo vale para o tipo, quando o passo é só da entrega ou só da retirada. Não lê a
+ * loja antes: quem impede mexer em pedido de outra é a regra do banco (minhas_lojas).
  */
 export async function mudarEtapa(
   id: string,
   de: Etapa,
   para: Etapa,
 ): Promise<{ ok: true } | { ok: false; erro: string }> {
-  const loja = await exigirLoja();
+  await exigirUsuario();
   const tipos = tiposDoPasso(de, para);
   if (!idValido(id) || tipos.length === 0) {
     return { ok: false, erro: ERRO_SALVAR };
@@ -29,7 +30,6 @@ export async function mudarEtapa(
     .from("pedidos")
     .update({ status: para })
     .eq("id", id)
-    .eq("loja_id", loja.id)
     .eq("status", de)
     .eq("pagamento_status", "pago");
   const { data, error } = await (
@@ -47,13 +47,15 @@ export async function mudarEtapa(
 
 /**
  * O navegador manda só o id: o nome gravado vem do banco. Null tira o entregador. Não
- * muda a etapa do pedido.
+ * muda a etapa do pedido. A loja não entra nos filtros: quem limita as duas idas à loja
+ * do login é a regra do banco (minhas_lojas), e a ligação do 015 recusa entregador de
+ * outra loja.
  */
 export async function escolherEntregador(
   pedidoId: string,
   entregadorId: string | null,
 ): Promise<{ ok: true } | { ok: false; erro: string }> {
-  const loja = await exigirLoja();
+  await exigirUsuario();
   if (!idValido(pedidoId) || (entregadorId !== null && !idValido(entregadorId))) {
     return { ok: false, erro: ERRO_SALVAR };
   }
@@ -65,7 +67,6 @@ export async function escolherEntregador(
       .from("entregadores")
       .select("id, nome")
       .eq("id", entregadorId)
-      .eq("loja_id", loja.id)
       .maybeSingle<{ id: string; nome: string }>();
     if (error) {
       console.error("Falha ao ler o entregador:", error.code, error.message);
@@ -82,7 +83,6 @@ export async function escolherEntregador(
       entregador_nome: escolhido?.nome ?? null,
     })
     .eq("id", pedidoId)
-    .eq("loja_id", loja.id)
     .eq("tipo", "entrega")
     .eq("pagamento_status", "pago")
     .in("status", ["pronto", "saiu_para_entrega"] satisfies Etapa[])
@@ -110,16 +110,18 @@ export type ParaChamar = {
 export async function buscarParaChamar(): Promise<
   { ok: true; dados: ParaChamar } | { ok: false; erro: string }
 > {
-  const { id, nome, endereco, papel } = await exigirLoja();
-  try {
-    const entregadores = await buscarEntregadores(id);
-    const podeCadastrar = papel === "dono";
-    return {
-      ok: true,
-      dados: { loja: { nome, endereco }, entregadores, podeCadastrar },
-    };
-  } catch (falha) {
-    console.error(falha);
-    return { ok: false, erro: ERRO_ENTREGADORES };
-  }
+  await exigirUsuario();
+  const [{ nome, endereco, papel }, entregadores] = await Promise.all([
+    exigirLoja(),
+    buscarEntregadores().catch((falha) => {
+      console.error(falha);
+      return null;
+    }),
+  ]);
+  if (!entregadores) return { ok: false, erro: ERRO_ENTREGADORES };
+  const podeCadastrar = papel === "dono";
+  return {
+    ok: true,
+    dados: { loja: { nome, endereco }, entregadores, podeCadastrar },
+  };
 }

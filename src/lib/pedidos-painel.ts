@@ -1,5 +1,5 @@
 import "server-only";
-import { exigirLoja } from "./acesso";
+import { exigirLoja, exigirUsuario } from "./acesso";
 import { ETAPAS_ABERTAS, type Etapa } from "./etapas";
 import { inicioDoDia } from "./horario";
 import type { Escolha } from "./opcoes";
@@ -40,16 +40,17 @@ export type ListaPedidos = { pedidos: PedidoPainel[]; agora: number };
 
 /** Pedidos pagos da loja logada: todos em andamento e os finalizados de hoje. */
 export async function buscarPedidosDaLoja(): Promise<ListaPedidos> {
-  const loja = await exigirLoja();
+  await exigirUsuario();
   const supabase = await criarClienteServidor();
   const agora = new Date();
   // Uma consulta só: um pedido que muda de etapa no meio não aparece duas vezes.
-  const { data, error } = await supabase
+  // Sai junto com a leitura da loja, por isso não filtra por ela: quem limita à loja do
+  // login é a regra do banco (minhas_lojas).
+  const pedidos = supabase
     .from("pedidos")
     .select(
       "id, numero, status, tipo, cliente_nome, cliente_telefone, endereco_entrega, entrega_bairro, entrega_referencia, entregador_id, entregador_nome, observacao, subtotal_centavos, taxa_entrega_centavos, total_centavos, pago_em, atualizado_em, pedido_itens(nome, quantidade, preco_unitario_centavos, observacao, opcoes)",
     )
-    .eq("loja_id", loja.id)
     .eq("pagamento_status", "pago")
     .or(
       `status.in.(${ETAPAS_ABERTAS.map(({ etapa }) => etapa)}),atualizado_em.gte."${inicioDoDia(agora)}"`,
@@ -57,6 +58,7 @@ export async function buscarPedidosDaLoja(): Promise<ListaPedidos> {
     .order("pago_em")
     .order("numero")
     .overrideTypes<PedidoPainel[], { merge: false }>();
+  const [{ data, error }] = await Promise.all([pedidos, exigirLoja()]);
   if (error) throw new Error(`Falha ao ler os pedidos: ${error.message}`);
   return { pedidos: data, agora: agora.getTime() };
 }

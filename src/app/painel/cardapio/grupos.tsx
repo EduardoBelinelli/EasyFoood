@@ -1,6 +1,7 @@
 "use client";
 
 import { useOptimistic, useState } from "react";
+import { useConfirmacao } from "@/componentes/confirmacao";
 import { FotoProduto } from "@/componentes/foto-produto";
 import type { Grupo, OpcaoPainel } from "@/lib/cardapio";
 import { centavosParaTexto } from "@/lib/dinheiro";
@@ -62,13 +63,17 @@ type PropsCartao = {
 function CartaoGrupo({ grupo, primeiro, ultimo, aoEditar }: PropsCartao) {
   const { id, nome } = grupo;
   const { erro, salvando, executar } = useAcao();
+  const { perguntar, confirmacao } = useConfirmacao();
   const usos = grupo.produto_grupos.length;
   const produtos = `${usos} ${usos === 1 ? "produto" : "produtos"}`;
 
-  function excluir() {
-    const pergunta = `Excluir “${nome}”? Ele sai de ${produtos}. Os pedidos antigos continuam guardados.`;
-    if (window.confirm(pergunta)) executar(() => excluirGrupo(id));
-  }
+  const excluir = () =>
+    perguntar({
+      titulo: `Excluir “${nome}”?`,
+      texto: `Ele sai de ${produtos}. Os pedidos antigos continuam guardados.`,
+      acao: "Excluir",
+      aoConfirmar: () => executar(() => excluirGrupo(id)),
+    });
 
   return (
     <section className="cartao">
@@ -124,6 +129,7 @@ function CartaoGrupo({ grupo, primeiro, ultimo, aoEditar }: PropsCartao) {
           <LinhaOpcao key={opcao.id} opcao={opcao} />
         ))}
       </ul>
+      {confirmacao}
     </section>
   );
 }
@@ -132,6 +138,7 @@ function LinhaOpcao({ opcao }: { opcao: OpcaoPainel }) {
   // Se a gravação falhar, o valor volta sozinho para o que está no banco.
   const [disponivel, mostrar] = useOptimistic(opcao.disponivel);
   const { erro, salvando, executar } = useAcao();
+  const { perguntar, confirmacao } = useConfirmacao();
   const [enviando, setEnviando] = useState(false); // falso fora do envio da foto
   const texto = disponivel ? "Disponível" : "Esgotado";
 
@@ -150,11 +157,15 @@ function LinhaOpcao({ opcao }: { opcao: OpcaoPainel }) {
     });
   }
 
-  function removerFoto() {
-    if (!window.confirm(`Remover a foto de “${opcao.nome}”?`)) return;
-    setEnviando(false);
-    executar(() => salvarFotoOpcao(opcao.id, null));
-  }
+  const removerFoto = () =>
+    perguntar({
+      titulo: `Remover a foto de “${opcao.nome}”?`,
+      acao: "Remover",
+      aoConfirmar: () => {
+        setEnviando(false);
+        executar(() => salvarFotoOpcao(opcao.id, null));
+      },
+    });
 
   function alternar() {
     const novo = !opcao.disponivel;
@@ -233,6 +244,7 @@ function LinhaOpcao({ opcao }: { opcao: OpcaoPainel }) {
           {erro}
         </p>
       )}
+      {confirmacao}
     </li>
   );
 }

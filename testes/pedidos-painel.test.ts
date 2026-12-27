@@ -16,12 +16,13 @@ const LOJA = "10000000-0000-4000-8000-000000000001";
 const PEDIDO = "50000000-0000-4000-8000-000000000007";
 
 // Banco de mentira: anota os comandos e devolve a resposta combinada.
-const { comandos, banco, exigirLoja } = vi.hoisted(() => ({
+const { comandos, banco, exigirLoja, exigirUsuario } = vi.hoisted(() => ({
   comandos: [] as [string, ...unknown[]][],
   banco: { resposta: {} as { data?: unknown; error?: unknown } },
   exigirLoja: vi.fn(),
+  exigirUsuario: vi.fn(),
 }));
-vi.mock("@/lib/acesso", () => ({ exigirLoja }));
+vi.mock("@/lib/acesso", () => ({ exigirLoja, exigirUsuario }));
 vi.mock("@/lib/supabase/servidor", () => ({
   criarClienteServidor: async () => ({
     from(tabela: string) {
@@ -50,6 +51,7 @@ beforeEach(() => {
   comandos.length = 0;
   banco.resposta = {};
   exigirLoja.mockReset().mockResolvedValue({ id: LOJA });
+  exigirUsuario.mockReset().mockResolvedValue({ id: "u1" });
   vi.spyOn(console, "error").mockImplementation(() => {});
 });
 afterEach(() => vi.useRealTimers());
@@ -98,14 +100,13 @@ describe("caminhos de etapa", () => {
 });
 
 describe("mudarEtapa", () => {
-  it("só grava na loja do login, se pago e ainda na etapa da tela", async () => {
+  it("só grava se pago e ainda na etapa da tela", async () => {
     banco.resposta = { data: [{ id: PEDIDO }] };
     expect(await mudarEtapa(PEDIDO, "novo", "em_preparo")).toEqual({ ok: true });
     expect(comandos).toEqual([
       ["from", "pedidos"],
       ["update", { status: "em_preparo" }],
       ["eq", "id", PEDIDO],
-      ["eq", "loja_id", LOJA],
       ["eq", "status", "novo"],
       ["eq", "pagamento_status", "pago"],
       ["select", "id"],
@@ -131,14 +132,14 @@ describe("mudarEtapa", () => {
   });
 
   it("sem login, nem chega ao banco", async () => {
-    exigirLoja.mockRejectedValue(new Error("IR PARA /entrar"));
+    exigirUsuario.mockRejectedValue(new Error("IR PARA /entrar"));
     await expect(mudarEtapa(PEDIDO, "novo", "em_preparo")).rejects.toThrow("/entrar");
     expect(comandos).toEqual([]);
   });
 });
 
 describe("busca dos pedidos", () => {
-  it("só pedidos pagos da loja do login", async () => {
+  it("só pedidos pagos", async () => {
     vi.useFakeTimers({ now: new Date("2026-12-25T02:30:00Z") }); // 23h30 do dia 24
     banco.resposta = { data: [{ id: PEDIDO }] };
     const resposta = await GET();
@@ -146,7 +147,6 @@ describe("busca dos pedidos", () => {
       pedidos: [{ id: PEDIDO }],
       agora: Date.parse("2026-12-25T02:30:00Z"),
     });
-    expect(comandos).toContainEqual(["eq", "loja_id", LOJA]);
     expect(comandos).toContainEqual(["eq", "pagamento_status", "pago"]);
     expect(comandos).toContainEqual([
       "or",

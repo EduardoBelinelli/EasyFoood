@@ -4,6 +4,7 @@ import { buscarNumeros, lerPeriodo, PERIODOS, type Numeros } from "@/lib/dashboa
 import { centavosParaTexto } from "@/lib/dinheiro";
 import { configSupabase } from "@/lib/supabase/config";
 import { AtualizarAoVoltar, TentarDeNovo } from "./atualizar";
+import { CarregandoPeriodo } from "./carregando-periodo";
 
 export const metadata: Metadata = { title: "Dashboard" };
 
@@ -24,13 +25,14 @@ export default async function PaginaDashboard({
             key={id}
             href={`/painel/dashboard?periodo=${id}`}
             aria-current={id === periodo ? "page" : undefined}
-            className={`inline-flex min-h-11 items-center rounded-lg px-4 py-2 font-semibold whitespace-nowrap ${
+            className={`relative inline-flex min-h-11 items-center rounded-lg px-4 py-2 font-semibold whitespace-nowrap ${
               id === periodo
                 ? "bg-destaque-claro text-destaque"
                 : "text-stone-700 hover:bg-stone-100"
             }`}
           >
             {nome}
+            <CarregandoPeriodo />
           </Link>
         ))}
       </nav>

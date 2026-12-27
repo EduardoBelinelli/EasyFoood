@@ -25,7 +25,7 @@ type Resposta = { data?: unknown; error?: { code?: string; message: string } | n
 
 // Supabase de mentira: anota os comandos e devolve a resposta combinada. O que passa
 // pela chave secreta é anotado com "secreto:".
-const { tela, comandos, respostas, getUser, admin, cliente } = vi.hoisted(() => {
+const { tela, comandos, respostas, getClaims, admin, cliente } = vi.hoisted(() => {
   const comandos: [string, ...unknown[]][] = [];
   const respostas: Record<string, Resposta> = {};
   function corrente(alvo: string): object {
@@ -53,7 +53,7 @@ const { tela, comandos, respostas, getUser, admin, cliente } = vi.hoisted(() => 
     tela: { caminho: "/painel" },
     comandos,
     respostas,
-    getUser: vi.fn(),
+    getClaims: vi.fn(),
     admin: { createUser: vi.fn(), updateUserById: vi.fn(), deleteUser: vi.fn() },
     cliente: (prefixo: string) => ({
       from: (tabela: string) => corrente(prefixo + tabela),
@@ -65,7 +65,7 @@ const { tela, comandos, respostas, getUser, admin, cliente } = vi.hoisted(() => 
   };
 });
 vi.mock("@/lib/supabase/servidor", () => ({
-  criarClienteServidor: async () => ({ auth: { getUser }, ...cliente("") }),
+  criarClienteServidor: async () => ({ auth: { getClaims }, ...cliente("") }),
 }));
 vi.mock("@/lib/supabase/secreta", () => ({
   criarClienteSecreto: () => ({ auth: { admin }, ...cliente("secreto:") }),
@@ -95,10 +95,10 @@ const loja = {
 };
 
 function entrarComo(papel: "dono" | "funcionario", temLoja = true) {
-  getUser.mockResolvedValue({
+  getClaims.mockResolvedValue({
     data: {
-      user: {
-        id: "u1",
+      claims: {
+        sub: "u1",
         app_metadata: papel === "funcionario" ? { papel } : { provider: "phone" },
       },
     },
@@ -154,7 +154,6 @@ describe("funcionário", () => {
   it("a loja vem da linha dele, pelo login", async () => {
     await PaginaPedidos();
     expect(comandos).toContainEqual(["funcionarios.eq", "usuario_id", "u1"]);
-    expect(comandos).toContainEqual(["pedidos.eq", "loja_id", LOJA]);
   });
 
   it("abre Pedidos e Cardápio", async () => {

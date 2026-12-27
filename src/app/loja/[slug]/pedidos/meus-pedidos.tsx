@@ -9,6 +9,7 @@ import {
   type CSSProperties,
   type ReactNode,
 } from "react";
+import { useConfirmacao } from "@/componentes/confirmacao";
 import { EscolhasItem } from "@/componentes/escolhas-item";
 import { CORES } from "@/lib/aparencia";
 import { lerCarrinho } from "@/lib/carrinho";
@@ -55,6 +56,7 @@ function ComConta({
   const router = useRouter();
   const [erro, setErro] = useState<{ codigo: string; textos: string[] } | null>(null);
   const [ocupado, iniciar] = useTransition();
+  const { perguntar, confirmacao } = useConfirmacao();
 
   function repetir(codigo: string) {
     setErro(null);
@@ -70,15 +72,22 @@ function ComConta({
           return;
         }
         const chave = chaveDoCarrinho(slug);
-        if (
-          lerCarrinho(ler(chave)).length > 0 &&
-          !window.confirm("Trocar os itens do carrinho por este pedido?")
-        ) {
+        const trocar = () => {
+          guardar(chave, resposta.itens);
+          deixarParaAbrir(slug, resposta.fora);
+          router.push(`/loja/${slug}`);
+        };
+        if (lerCarrinho(ler(chave)).length === 0) {
+          trocar();
           return;
         }
-        guardar(chave, resposta.itens);
-        deixarParaAbrir(slug, resposta.fora);
-        router.push(`/loja/${slug}`);
+        perguntar({
+          titulo: "Trocar os itens do carrinho por este pedido?",
+          acao: "Trocar",
+          neutra: true,
+          voltar: "Manter carrinho",
+          aoConfirmar: () => iniciar(trocar),
+        });
       } catch (falha) {
         unstable_rethrow(falha);
         setErro({ codigo, textos: [ERRO_REPETIR] });
@@ -87,29 +96,32 @@ function ComConta({
   }
 
   return (
-    <Lista
-      slug={slug}
-      pedidos={pedidos}
-      acao={(codigo) => (
-        <>
-          <button
-            type="button"
-            className="botao"
-            disabled={ocupado}
-            onClick={() => repetir(codigo)}
-          >
-            Pedir de novo
-          </button>
-          {erro?.codigo === codigo && (
-            <div role="alert" className="w-full text-red-700 wrap-anywhere">
-              {erro.textos.map((texto) => (
-                <p key={texto}>{texto}</p>
-              ))}
-            </div>
-          )}
-        </>
-      )}
-    />
+    <>
+      <Lista
+        slug={slug}
+        pedidos={pedidos}
+        acao={(codigo) => (
+          <>
+            <button
+              type="button"
+              className="botao"
+              disabled={ocupado}
+              onClick={() => repetir(codigo)}
+            >
+              Pedir de novo
+            </button>
+            {erro?.codigo === codigo && (
+              <div role="alert" className="w-full text-red-700 wrap-anywhere">
+                {erro.textos.map((texto) => (
+                  <p key={texto}>{texto}</p>
+                ))}
+              </div>
+            )}
+          </>
+        )}
+      />
+      {confirmacao}
+    </>
   );
 }
 

@@ -12,7 +12,7 @@ export type BairroCliente = { id: string; nome: string; taxaCentavos: number };
 
 export type DigitadoBairro = { nome: string; taxa: string };
 export type ErrosBairro = Partial<Record<keyof DigitadoBairro, string>>;
-export type DadosBairro = { nome: string; taxa_centavos: number };
+type DadosBairro = { nome: string; taxa_centavos: number };
 
 /** Taxa vazia ou zero quer dizer grátis. */
 export function validarBairro(

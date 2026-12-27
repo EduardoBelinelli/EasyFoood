@@ -8,16 +8,19 @@ import PaginaLoja from "@/app/painel/loja/page";
 import PaginaPedidos from "@/app/painel/page";
 
 // Supabase de mentira: nenhum teste sai para a internet.
-const { getUser, from, maybeSingle } = vi.hoisted(() => {
+const { getClaims, from, maybeSingle } = vi.hoisted(() => {
   const maybeSingle = vi.fn();
+  // A tela Pedidos lê a lista junto com a loja, sem esperar por ela.
+  const lista = { overrideTypes: async () => ({ data: [], error: null }) };
+  const or = () => ({ order: () => ({ order: () => lista }) });
   return {
-    getUser: vi.fn(),
+    getClaims: vi.fn(),
     maybeSingle,
-    from: vi.fn(() => ({ select: () => ({ eq: () => ({ maybeSingle }) }) })),
+    from: vi.fn(() => ({ select: () => ({ eq: () => ({ maybeSingle, or }) }) })),
   };
 });
 vi.mock("@/lib/supabase/servidor", () => ({
-  criarClienteServidor: async () => ({ auth: { getUser }, from }),
+  criarClienteServidor: async () => ({ auth: { getClaims }, from }),
 }));
 vi.mock("next/navigation", async (original) => ({
   ...(await original<typeof import("next/navigation")>()),
@@ -49,8 +52,8 @@ afterEach(() => {
 
 describe("sem login", () => {
   beforeEach(() => {
-    getUser.mockResolvedValue({
-      data: { user: null },
+    getClaims.mockResolvedValue({
+      data: null,
       error: new AuthSessionMissingError(),
     });
   });
@@ -66,7 +69,7 @@ describe("sem login", () => {
 
 describe("com login e sem loja", () => {
   beforeEach(() => {
-    getUser.mockResolvedValue({ data: { user: { id: "u1" } }, error: null });
+    getClaims.mockResolvedValue({ data: { claims: { sub: "u1" } }, error: null });
     maybeSingle.mockResolvedValue({ data: null, error: null });
   });
 
@@ -83,8 +86,8 @@ describe("com login e sem loja", () => {
 });
 
 it("Supabase fora do ar dá erro, não manda para /entrar", async () => {
-  getUser.mockResolvedValue({
-    data: { user: null },
+  getClaims.mockResolvedValue({
+    data: null,
     error: new AuthRetryableFetchError("sem rede", 0),
   });
   await expect(PaginaPedidos()).rejects.toThrow("Não consegui falar com o Supabase.");

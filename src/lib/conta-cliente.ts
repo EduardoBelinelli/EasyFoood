@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { cookies } from "next/headers";
 import { cache } from "react";
 import { idValido } from "./cardapio";
+import { guardarPorSlug } from "./cardapio-guardado";
 import { corValida, COR_PADRAO, type Cor } from "./aparencia";
 import type { Etapa } from "./etapas";
 import type { Escolha } from "./opcoes";
@@ -28,8 +29,7 @@ export type Conta = { id: string; lojaId: string; usuario: string; telefone: str
 export type ContaAberta = { conta: Conta; sessao: string };
 
 export const buscarLoja = cache(
-  async (slug: string): Promise<LojaDaConta | null> => {
-    if (!slugValido(slug)) return null;
+  guardarPorSlug("loja", async (slug): Promise<LojaDaConta | null> => {
     const { data, error } = await criarClienteSecreto()
       .from("lojas")
       .select("id, nome, cor")
@@ -43,7 +43,7 @@ export const buscarLoja = cache(
         cor: corValida(data.cor) ? data.cor : COR_PADRAO,
       }
     );
-  },
+  }),
 );
 
 export async function abrirSessao(slug: string, sessao: string) {

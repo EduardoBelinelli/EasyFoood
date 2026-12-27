@@ -2,6 +2,7 @@
 
 import { refresh } from "next/cache";
 import { idValido } from "@/lib/cardapio";
+import { vencerCardapio } from "@/lib/cardapio-guardado";
 import { conferirItem, MAXIMO_LINHAS, type ItemCarrinho } from "@/lib/carrinho";
 import { buscarConta } from "@/lib/conta-cliente";
 import {
@@ -13,7 +14,7 @@ import {
 } from "@/lib/pedido";
 import { criarClienteSecreto } from "@/lib/supabase/secreta";
 
-export type ResultadoPedido =
+type ResultadoPedido =
   /** naConta: o pedido ficou ligado à conta de quem entrou. */
   | { ok: true; codigo: string; naConta: boolean }
   | { ok: false; erros?: ErrosPedido; geral?: string };
@@ -77,7 +78,9 @@ export async function enviarPedido(
     return { ok: false, geral: ERRO_ENVIAR };
   }
   if (!data?.codigo) {
-    refresh(); // a tela recebe os preços novos junto com o aviso
+    // A tela recebe os preços de agora junto com o aviso: o guardado vence antes.
+    vencerCardapio(slug);
+    refresh();
     return { ok: false, geral: traduzirRecusa(data ?? {}) };
   }
   return { ok: true, codigo: data.codigo, naConta: data.na_conta };

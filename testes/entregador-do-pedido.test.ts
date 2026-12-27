@@ -16,13 +16,14 @@ const PEDIDO = "50000000-0000-4000-8000-000000000007";
 type Resposta = { data?: unknown; error?: { code: string; message: string } };
 
 // Banco de mentira: anota os comandos e devolve a resposta combinada de cada tabela.
-const { comandos, respostas, exigirLoja } = vi.hoisted(() => ({
+const { comandos, respostas, exigirLoja, exigirUsuario } = vi.hoisted(() => ({
   comandos: [] as [string, ...unknown[]][],
   respostas: {} as Record<string, unknown>,
   exigirLoja: vi.fn(),
+  exigirUsuario: vi.fn(),
 }));
 vi.mock("next/navigation", () => ({ unstable_rethrow: () => {} }));
-vi.mock("@/lib/acesso", () => ({ exigirLoja }));
+vi.mock("@/lib/acesso", () => ({ exigirLoja, exigirUsuario }));
 vi.mock("@/lib/supabase/servidor", () => ({
   criarClienteServidor: async () => ({
     from(tabela: string) {
@@ -54,6 +55,7 @@ beforeEach(() => {
   comandos.length = 0;
   responder({ data: { id: ENTREGADOR, nome: "Zé" } }, { data: [{ id: PEDIDO }] });
   exigirLoja.mockReset().mockResolvedValue({ id: LOJA });
+  exigirUsuario.mockReset().mockResolvedValue({ id: "u1" });
   vi.spyOn(console, "error").mockReset().mockImplementation(() => {});
 });
 
@@ -65,14 +67,12 @@ describe("escolherEntregador", () => {
     ["from", "entregadores"],
     ["select", "id, nome"],
     ["eq", "id", ENTREGADOR],
-    ["eq", "loja_id", LOJA],
     ["maybeSingle"],
   ];
   const gravacao = (entregador_id: string | null, entregador_nome: string | null) => [
     ["from", "pedidos"],
     ["update", { entregador_id, entregador_nome }],
     ["eq", "id", PEDIDO],
-    ["eq", "loja_id", LOJA],
     ["eq", "tipo", "entrega"],
     ["eq", "pagamento_status", "pago"],
     ["in", "status", ["pronto", "saiu_para_entrega"]],
@@ -148,7 +148,7 @@ describe("escolherEntregador", () => {
   });
 
   it("sem login, nem chega ao banco", async () => {
-    exigirLoja.mockRejectedValue(new Error("IR PARA /entrar"));
+    exigirUsuario.mockRejectedValue(new Error("IR PARA /entrar"));
     await expect(escolherEntregador(PEDIDO, ENTREGADOR)).rejects.toThrow("/entrar");
     expect(comandos).toEqual([]);
   });

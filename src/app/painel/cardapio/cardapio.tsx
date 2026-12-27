@@ -1,18 +1,18 @@
 "use client";
 
-import { unstable_rethrow } from "next/navigation";
-import { useState, useTransition, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
+import { useConfirmacao } from "@/componentes/confirmacao";
 import {
   ERRO_CATEGORIA_COM_PRODUTOS,
   type Categoria,
   type Grupo,
   type Produto,
 } from "@/lib/cardapio";
-import { ERRO_SALVAR } from "../loja/mensagens";
-import { excluirCategoria, moverCategoria, type Resultado } from "./acoes";
+import { excluirCategoria, moverCategoria } from "./acoes";
 import { FormularioCategoria } from "./formulario-categoria";
 import { FormularioProduto, usaGrupo } from "./formulario-produto";
 import { LinhaProduto } from "./linha-produto";
+import { useAcao } from "./usar-acao";
 
 type Aberta =
   | { tipo: "categoria"; categoria: Categoria | null; antesDoProduto?: boolean }
@@ -125,28 +125,19 @@ function SecaoCategoria({
   children,
 }: PropsSecao) {
   const { id, nome } = categoria;
-  const [erro, setErro] = useState("");
-  const [salvando, iniciar] = useTransition();
-
-  function executar(acao: () => Promise<Resultado>) {
-    setErro("");
-    iniciar(async () => {
-      try {
-        const resposta = await acao();
-        if (!resposta.ok) setErro(resposta.erro);
-      } catch (falha) {
-        unstable_rethrow(falha);
-        setErro(ERRO_SALVAR);
-      }
-    });
-  }
+  const { erro, salvando, executar } = useAcao();
+  const { perguntar, confirmacao } = useConfirmacao();
 
   function excluir() {
     if (temProdutos) {
-      setErro(ERRO_CATEGORIA_COM_PRODUTOS);
-    } else if (window.confirm(`Excluir a categoria “${nome}”?`)) {
-      executar(() => excluirCategoria(id));
+      executar(async () => ({ ok: false, erro: ERRO_CATEGORIA_COM_PRODUTOS }));
+      return;
     }
+    perguntar({
+      titulo: `Excluir a categoria “${nome}”?`,
+      acao: "Excluir",
+      aoConfirmar: () => executar(() => excluirCategoria(id)),
+    });
   }
 
   return (
@@ -202,6 +193,7 @@ function SecaoCategoria({
           Nenhum produto nesta categoria.
         </p>
       )}
+      {confirmacao}
     </section>
   );
 }

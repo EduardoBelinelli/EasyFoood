@@ -2,6 +2,7 @@
 
 import Image from "next/image";
 import { useOptimistic, useState } from "react";
+import { useConfirmacao } from "@/componentes/confirmacao";
 import type { Loja } from "@/lib/acesso";
 import {
   CORES,
@@ -66,6 +67,7 @@ function EscolherImagem({
 }: PropsImagem) {
   const { erro, salvando, executar } = useAcao();
   const [enviando, setEnviando] = useState(false); // falso também ao remover
+  const { perguntar, confirmacao } = useConfirmacao();
 
   function escolher(arquivo: File | undefined) {
     if (!arquivo) return;
@@ -82,11 +84,15 @@ function EscolherImagem({
     });
   }
 
-  function remover() {
-    if (!window.confirm(`Remover o ${qual}?`)) return;
-    setEnviando(false);
-    executar(() => salvarImagem(qual, null));
-  }
+  const remover = () =>
+    perguntar({
+      titulo: `Remover o ${qual}?`,
+      acao: "Remover",
+      aoConfirmar: () => {
+        setEnviando(false);
+        executar(() => salvarImagem(qual, null));
+      },
+    });
 
   return (
     <div role="group" aria-label={titulo} className="flex flex-col gap-2">
@@ -140,6 +146,7 @@ function EscolherImagem({
       <p id={`${qual}-erro`} role="alert" className="text-sm text-red-700">
         {erro}
       </p>
+      {confirmacao}
     </div>
   );
 }

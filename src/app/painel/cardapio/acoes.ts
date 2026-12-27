@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { exigirLoja } from "@/lib/acesso";
+import { exigirLoja, type Loja } from "@/lib/acesso";
 import {
   ERRO_CATEGORIA_COM_PRODUTOS,
   ERRO_ESCOLHER_CATEGORIA,
@@ -16,15 +16,21 @@ import {
   type ErrosProduto,
 } from "@/lib/cardapio";
 import { ERRO_ENVIAR_FOTO } from "@/lib/foto";
-import { apagarFoto, conferirFoto, enviarFoto } from "@/lib/guardar-foto";
+import { vencerCardapio } from "@/lib/cardapio-guardado";
+import {
+  apagarFoto,
+  apagarFotoDepois,
+  conferirFoto,
+  enviarFoto,
+} from "@/lib/guardar-foto";
 import { criarClienteServidor } from "@/lib/supabase/servidor";
 import { ERRO_SALVAR } from "../loja/mensagens";
 
 export type Resultado = { ok: true } | { ok: false; erro: string };
-export type ResultadoProduto =
+type ResultadoProduto =
   | { ok: true }
   | { ok: false; erros: ErrosProduto; geral?: string };
-export type ResultadoGrupo =
+type ResultadoGrupo =
   | { ok: true }
   | { ok: false; erros: ErrosGrupo; geral?: string };
 
@@ -38,7 +44,9 @@ function registrar(oque: string, erro: ErroBanco) {
   console.error(`Falha ao ${oque}:`, erro.code, erro.message);
 }
 
-function concluir(): { ok: true } {
+/** Tudo o que se grava aqui aparece para o cliente. */
+function concluir({ slug }: Loja): { ok: true } {
+  vencerCardapio(slug);
   revalidatePath("/painel/cardapio");
   return { ok: true };
 }
@@ -83,7 +91,7 @@ export async function salvarCategoria(
     registrar("salvar a categoria", error);
     return FALHA;
   }
-  return concluir();
+  return concluir(loja);
 }
 
 export async function excluirCategoria(id: string): Promise<Resultado> {
@@ -104,7 +112,7 @@ export async function excluirCategoria(id: string): Promise<Resultado> {
     registrar("excluir a categoria", error);
     return FALHA;
   }
-  return concluir();
+  return concluir(loja);
 }
 
 export async function moverCategoria(
@@ -148,23 +156,28 @@ async function mover(
   const de = lista.findIndex((linha) => linha.id === id);
   const para = direcao === "subir" ? de - 1 : de + 1;
   // Já não existe ou já está na ponta: só atualiza a tela.
-  if (de < 0 || para < 0 || para >= lista.length) return concluir();
+  if (de < 0 || para < 0 || para >= lista.length) return concluir(loja);
   [lista[de], lista[para]] = [lista[para], lista[de]];
 
-  // Grava a posição de quem mudou. Se parar no meio, a próxima troca conserta.
-  for (const [ordem, linha] of lista.entries()) {
-    if (linha.ordem === ordem) continue;
-    const { error } = await supabase
-      .from(tabela)
-      .update({ ordem })
-      .eq("id", linha.id)
-      .eq("loja_id", loja.id);
-    if (error) {
-      registrar("mudar a ordem", error);
-      return FALHA;
-    }
+  // Grava a posição de quem mudou. Se uma falhar, a próxima troca conserta.
+  const gravacoes = await Promise.all(
+    lista.flatMap((linha, ordem) =>
+      linha.ordem === ordem
+        ? []
+        : supabase
+            .from(tabela)
+            .update({ ordem })
+            .eq("id", linha.id)
+            .eq("loja_id", loja.id),
+    ),
+  );
+  const falhas = gravacoes.flatMap(({ error }) => error ?? []);
+  if (falhas.length > 0) {
+    for (const falha of falhas) registrar("mudar a ordem", falha);
+    vencerCardapio(loja.slug); // as outras posições podem ter mudado
+    return FALHA;
   }
-  return concluir();
+  return concluir(loja);
 }
 
 /** Sem id, cria; com id, edita. Sem foto nova ou sem grupos, os atuais continuam. */
@@ -239,8 +252,8 @@ export async function salvarProduto(
     return FALHA_FORMULARIO;
   }
 
-  if (fotoAntiga) await apagarFoto(supabase, fotoAntiga);
-  return concluir();
+  if (fotoAntiga) apagarFotoDepois(supabase, fotoAntiga);
+  return concluir(loja);
 }
 
 /** Sem id, cria no fim da lista; com id, edita. */
@@ -287,8 +300,8 @@ export async function salvarGrupo(
     registrar("salvar o grupo", error);
     return FALHA_FORMULARIO;
   }
-  await apagarFoto(supabase, ...fotos);
-  return concluir();
+  apagarFotoDepois(supabase, ...fotos);
+  return concluir(loja);
 }
 
 /** O banco apaga junto as opções e tira o grupo dos produtos. */
@@ -317,8 +330,8 @@ export async function excluirGrupo(id: string): Promise<Resultado> {
     return FALHA;
   }
   const fotos = grupo?.opcoes.flatMap(({ foto_caminho }) => foto_caminho ?? []);
-  await apagarFoto(supabase, ...(fotos ?? []));
-  return concluir();
+  apagarFotoDepois(supabase, ...(fotos ?? []));
+  return concluir(loja);
 }
 
 /** Coloca ou troca a foto de uma opção. Com null, remove. */
@@ -366,8 +379,8 @@ export async function salvarFotoOpcao(
     return FALHA;
   }
 
-  if (data.foto_caminho) await apagarFoto(supabase, data.foto_caminho);
-  return concluir();
+  if (data.foto_caminho) apagarFotoDepois(supabase, data.foto_caminho);
+  return concluir(loja);
 }
 
 export async function mudarDisponivel(
@@ -404,7 +417,7 @@ async function gravarDisponivel(
     registrar("mudar a disponibilidade", error);
     return FALHA;
   }
-  return concluir();
+  return concluir(loja);
 }
 
 export async function excluirProduto(id: string): Promise<Resultado> {
@@ -423,6 +436,6 @@ export async function excluirProduto(id: string): Promise<Resultado> {
     registrar("excluir o produto", error);
     return FALHA;
   }
-  if (data?.foto_caminho) await apagarFoto(supabase, data.foto_caminho);
-  return concluir();
+  if (data?.foto_caminho) apagarFotoDepois(supabase, data.foto_caminho);
+  return concluir(loja);
 }

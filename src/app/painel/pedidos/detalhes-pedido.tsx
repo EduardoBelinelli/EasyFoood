@@ -1,6 +1,6 @@
 "use client";
 
-import { useTransition } from "react";
+import { useConfirmacao } from "@/componentes/confirmacao";
 import { Janela } from "@/componentes/janela";
 import { podeMudar } from "@/lib/etapas";
 import { dataEHora } from "@/lib/horario";
@@ -10,22 +10,33 @@ import { ItensDoCupom, Linha, Situacao, Titulo, TRACEJADO, Valores } from "./cup
 type Props = {
   pedido: PedidoPainel;
   erro: string;
-  aoCancelar: () => Promise<void>;
+  /** Enquanto uma etapa deste pedido está sendo gravada. */
+  salvando?: boolean;
+  aoCancelar: () => void;
   aoFechar: () => void;
 };
 
-export function DetalhesPedido({ pedido, erro, aoCancelar, aoFechar }: Props) {
-  const [salvando, iniciar] = useTransition();
+export function DetalhesPedido({
+  pedido,
+  erro,
+  salvando = false,
+  aoCancelar,
+  aoFechar,
+}: Props) {
+  const { perguntar, confirmacao } = useConfirmacao();
 
-  function cancelar() {
-    const pergunta = `Cancelar o pedido ${pedido.numero}? O valor não é devolvido sozinho: combine a devolução com o cliente.`;
-    if (window.confirm(pergunta)) iniciar(aoCancelar);
-  }
+  const cancelar = () =>
+    perguntar({
+      titulo: `Cancelar o pedido nº ${pedido.numero}?`,
+      texto: "O valor não é devolvido sozinho: combine a devolução com o cliente.",
+      acao: "Cancelar pedido",
+      aoConfirmar: aoCancelar,
+    });
 
   return (
     <Janela
       titulo={`Pedido nº ${pedido.numero}`}
-      travada={salvando}
+      travada={false}
       aoFechar={aoFechar}
       cupom
     >
@@ -76,7 +87,6 @@ export function DetalhesPedido({ pedido, erro, aoCancelar, aoFechar }: Props) {
         <button
           type="button"
           className="botao"
-          disabled={salvando}
           onClick={aoFechar}
         >
           Fechar
@@ -92,6 +102,7 @@ export function DetalhesPedido({ pedido, erro, aoCancelar, aoFechar }: Props) {
           </button>
         )}
       </div>
+      {confirmacao}
     </Janela>
   );
 }

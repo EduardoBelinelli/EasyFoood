@@ -18,7 +18,7 @@ export type DigitadoPedido = {
 };
 
 /** Com os nomes que a função criar_pedido espera. Nome e taxa do bairro saem do banco. */
-export type EnderecoEntrega = {
+type EnderecoEntrega = {
   bairro_id: string;
   rua: string;
   numero: string;
@@ -26,7 +26,7 @@ export type EnderecoEntrega = {
   referencia: string;
 };
 
-export type DadosPedido = {
+type DadosPedido = {
   nome: string;
   telefone: string;
   tipo: TipoPedido;

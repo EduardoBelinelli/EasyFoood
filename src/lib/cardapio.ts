@@ -48,7 +48,7 @@ export type ErrosProduto = Partial<
 >;
 
 /** Pronto para gravar, com os nomes das colunas do banco. */
-export type DadosProduto = {
+type DadosProduto = {
   nome: string;
   descricao: string;
   preco_centavos: number;
@@ -79,7 +79,7 @@ export type ErrosGrupo = {
   opcoes?: { nome?: string; preco?: string; descricao?: string }[];
 };
 
-export type DadosGrupo = {
+type DadosGrupo = {
   nome: string;
   minimo: number;
   maximo: number;

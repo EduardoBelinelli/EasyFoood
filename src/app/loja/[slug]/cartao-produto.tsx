@@ -12,10 +12,15 @@ function precoNaLista({ preco_centavos, grupos }: ProdutoCliente): string {
   return menor > preco_centavos ? `A partir de ${texto}` : texto;
 }
 
-type Props = { produto: ProdutoCliente; aoAbrir: () => void };
+type Props = {
+  produto: ProdutoCliente;
+  /** Nos primeiros da tela: a foto não espera a rolagem. */
+  fotoJa?: boolean;
+  aoAbrir: () => void;
+};
 
 /** No celular, texto à esquerda e foto à direita; a partir de 768px, foto em cima. */
-export function CartaoProduto({ produto, aoAbrir }: Props) {
+export function CartaoProduto({ produto, fotoJa = false, aoAbrir }: Props) {
   return (
     <button
       type="button"
@@ -31,6 +36,7 @@ export function CartaoProduto({ produto, aoAbrir }: Props) {
           alt=""
           width={480}
           height={360}
+          loading={fotoJa ? "eager" : "lazy"}
           className={`${FOTO} bg-stone-200 object-cover`}
         />
       ) : (

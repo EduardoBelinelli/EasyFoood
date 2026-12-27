@@ -12,7 +12,7 @@ import { ERRO_SALVAR } from "./mensagens";
 // A chave secreta ignora o RLS. Por isso, toda ação daqui exige o dono primeiro, a loja
 // vem do login, e o funcionário vem da linha dessa loja: nunca um id do navegador.
 
-export type ResultadoFuncionario =
+type ResultadoFuncionario =
   | { ok: true }
   | { ok: false; erros: ErrosLogin; geral?: string };
 

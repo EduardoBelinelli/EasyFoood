@@ -24,6 +24,11 @@ export default async function PaginaLoja() {
     );
   }
   const loja = await buscarLojaDoDono(); // também exige o login
+  const [bairros, entregadores, funcionario] = await Promise.all([
+    loja?.aceita_entrega ? buscarBairros(loja.id) : null,
+    loja?.aceita_entrega ? buscarEntregadores(loja.id) : null,
+    loja && buscarFuncionario(loja.id),
+  ]);
 
   return (
     <>
@@ -32,13 +37,9 @@ export default async function PaginaLoja() {
       </h1>
       <FormularioLoja loja={loja} />
       {loja && <Aparencia loja={loja} />}
-      {loja?.aceita_entrega && (
-        <>
-          <BairrosEntrega bairros={await buscarBairros(loja.id)} />
-          <Entregadores entregadores={await buscarEntregadores(loja.id)} />
-        </>
-      )}
-      {loja && <Funcionarios busca={await buscarFuncionario(loja.id)} />}
+      {bairros && <BairrosEntrega bairros={bairros} />}
+      {entregadores && <Entregadores entregadores={entregadores} />}
+      {funcionario && <Funcionarios busca={funcionario} />}
     </>
   );
 }

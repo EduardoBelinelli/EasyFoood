@@ -2,7 +2,7 @@ import { erroDaSenha } from "./funcionarios";
 import { semAcento } from "./slug";
 import { ERRO_TELEFONE, normalizarTelefone } from "./telefone";
 
-export const ERRO_USUARIO = "Use de 3 a 30 letras ou números.";
+const ERRO_USUARIO = "Use de 3 a 30 letras ou números.";
 
 export type DigitadoLogin = { usuario: string; telefone: string; senha: string };
 export type ErrosLogin = Partial<Record<keyof DigitadoLogin, string>>;

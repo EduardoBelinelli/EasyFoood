@@ -1,11 +1,12 @@
 "use client";
 
 import { useOptimistic } from "react";
+import { useConfirmacao } from "@/componentes/confirmacao";
+import { FotoProduto } from "@/componentes/foto-produto";
 import type { Produto } from "@/lib/cardapio";
 import { centavosParaTexto } from "@/lib/dinheiro";
 import { enderecoFoto } from "@/lib/foto";
 import { excluirProduto, mudarDisponivel } from "./acoes";
-import { FotoProduto } from "@/componentes/foto-produto";
 import { Interruptor } from "./interruptor";
 import { useAcao } from "./usar-acao";
 
@@ -20,6 +21,7 @@ export function LinhaProduto({ produto, grupos, aoEditar }: Props) {
   // Se a gravação falhar, o valor volta sozinho para o que está no banco.
   const [disponivel, mostrar] = useOptimistic(produto.disponivel);
   const { erro, salvando, executar } = useAcao();
+  const { perguntar, confirmacao } = useConfirmacao();
   const texto = disponivel ? "Disponível" : "Esgotado";
 
   function alternar() {
@@ -30,10 +32,13 @@ export function LinhaProduto({ produto, grupos, aoEditar }: Props) {
     });
   }
 
-  function excluir() {
-    const pergunta = `Excluir “${produto.nome}”? Os pedidos antigos continuam guardados.`;
-    if (window.confirm(pergunta)) executar(() => excluirProduto(produto.id));
-  }
+  const excluir = () =>
+    perguntar({
+      titulo: `Excluir “${produto.nome}”?`,
+      texto: "Os pedidos antigos continuam guardados.",
+      acao: "Excluir",
+      aoConfirmar: () => executar(() => excluirProduto(produto.id)),
+    });
 
   return (
     <li className="flex gap-3 border-t border-stone-200 py-3">
@@ -83,6 +88,7 @@ export function LinhaProduto({ produto, grupos, aoEditar }: Props) {
           </p>
         )}
       </div>
+      {confirmacao}
     </li>
   );
 }

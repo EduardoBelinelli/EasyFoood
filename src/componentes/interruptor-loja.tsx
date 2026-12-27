@@ -3,6 +3,7 @@
 import { unstable_rethrow } from "next/navigation";
 import { useOptimistic, useState, useTransition } from "react";
 import { mudarAberta } from "@/app/painel/acoes";
+import { Interruptor } from "@/app/painel/cardapio/interruptor";
 
 export function InterruptorLoja({ aberta }: { aberta: boolean }) {
   // Se a gravação falhar, o valor volta sozinho para o que está no banco.
@@ -31,24 +32,13 @@ export function InterruptorLoja({ aberta }: { aberta: boolean }) {
 
   return (
     <div className="w-full sm:w-auto">
-      <button
-        type="button"
-        role="switch"
-        aria-checked={mostrada}
-        disabled={salvando}
-        onClick={alternar}
-        className="flex min-h-11 items-center gap-3 font-medium"
-      >
-        <span
-          aria-hidden
-          className={`flex h-7 w-12 items-center rounded-full p-1 ${
-            mostrada ? "justify-end bg-green-700" : "justify-start bg-stone-500"
-          }`}
-        >
-          <span className="size-5 rounded-full bg-white" />
-        </span>
-        {mostrada ? "Loja aberta" : "Loja fechada"}
-      </button>
+      <Interruptor
+        ligado={mostrada}
+        texto={mostrada ? "Loja aberta" : "Loja fechada"}
+        desativado={salvando}
+        aoTocar={alternar}
+        className="gap-3"
+      />
       {erro && (
         <p role="alert" className="pb-1 text-sm text-red-700">
           {erro}

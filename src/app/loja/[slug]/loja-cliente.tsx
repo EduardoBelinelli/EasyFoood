@@ -180,14 +180,15 @@ export function LojaCliente({ cardapio, telefoneDaConta }: Props) {
                     </div>
                   )}
                 </div>
-                {encontradas.map(({ id, nome, produtos }) => (
+                {encontradas.map(({ id, nome, produtos: daCategoria }) => (
                   <section key={id} className="mb-6">
                     <h2 className="mb-2 text-lg font-bold wrap-anywhere">{nome}</h2>
                     <ul className="grid gap-3 md:grid-cols-2 md:gap-4 xl:grid-cols-3">
-                      {produtos.map((produto) => (
+                      {daCategoria.map((produto) => (
                         <li key={produto.id}>
                           <CartaoProduto
                             produto={produto}
+                            fotoJa={[produtos[0]?.id, produtos[1]?.id].includes(produto.id)}
                             aoAbrir={() => setJanela({ produto })}
                           />
                         </li>

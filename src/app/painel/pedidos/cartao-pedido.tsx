@@ -1,6 +1,6 @@
 "use client";
 
-import { useTransition } from "react";
+import type { Entregador } from "@/lib/entregadores";
 import { proximoPasso, type Etapa } from "@/lib/etapas";
 import { haQuantoTempo } from "@/lib/horario";
 import type { PedidoPainel } from "@/lib/pedidos-painel";
@@ -10,14 +10,22 @@ import { ItensDoCupom, Linha, Situacao, Titulo, TRACEJADO, Valores } from "./cup
 type Props = {
   pedido: PedidoPainel;
   agora: number;
+  /** Enquanto a etapa deste pedido está sendo gravada. */
+  salvando?: boolean;
   aoAbrir: () => void;
-  aoMudar: (para: Etapa) => Promise<void>;
-  /** Traz a lista de novo, depois de gravar o entregador. */
-  aoGravar?: () => Promise<void>;
+  aoMudar: (para: Etapa) => void;
+  /** Recebe o entregador que acabou de ser gravado, ou null se foi tirado. */
+  aoGravar?: (entregador: Entregador | null) => void;
 };
 
-export function CartaoPedido({ pedido, agora, aoAbrir, aoMudar, aoGravar }: Props) {
-  const [salvando, iniciar] = useTransition();
+export function CartaoPedido({
+  pedido,
+  agora,
+  salvando = false,
+  aoAbrir,
+  aoMudar,
+  aoGravar,
+}: Props) {
   const passo = proximoPasso(pedido);
 
   return (
@@ -62,7 +70,7 @@ export function CartaoPedido({ pedido, agora, aoAbrir, aoMudar, aoGravar }: Prop
             className="botao w-full"
             aria-label={`${passo.botao}: pedido ${pedido.numero}`}
             disabled={salvando}
-            onClick={() => iniciar(() => aoMudar(passo.para))}
+            onClick={() => aoMudar(passo.para)}
           >
             {passo.botao}
           </button>

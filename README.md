@@ -116,6 +116,15 @@ Abra <http://localhost:3000>, clique em **Entrar no painel** e use o login do pa
 
 Para desligar, aperte `Ctrl + C` no terminal.
 
+**O `npm run dev` é mais lento**, porque monta cada tela na primeira vez que ela abre. Para sentir a velocidade real, rode estes dois, um depois do outro:
+
+```bash
+npm run build
+npm start
+```
+
+Nesse modo, o botão "Simular pagamento aprovado" não aparece. Para testar um pedido até o fim, use o `npm run dev`.
+
 ## Se você já usava com e-mail
 
 Siga nesta ordem. **Não rode o `014` antes de entrar com o login novo:** ele apaga os e-mails de vez.
@@ -146,3 +155,4 @@ Quem já está com o painel aberto continua dentro.
 | `npm run typecheck` | Confere os tipos |
 | `npm test` | Roda os testes, sem acessar o Supabase |
 | `npm run build` | Monta a versão de produção |
+| `npm start` | Liga a versão montada pelo `npm run build` |

@@ -40,7 +40,7 @@ vi.mock("@/lib/acesso", () => {
     endereco: "Av. Central, 1",
     telefone: "segredo",
   });
-  return { exigirLoja, exigirDono: exigirLoja };
+  return { exigirLoja, exigirDono: exigirLoja, exigirUsuario: exigirLoja };
 });
 vi.mock("@/lib/supabase/servidor", () => ({
   criarClienteServidor: async () => ({
@@ -113,7 +113,6 @@ describe("mudarEtapa confere o tipo na mesma gravação", () => {
       ]);
       expect(filtros()).toEqual([
         ["eq", "id", PEDIDO],
-        ["eq", "loja_id", LOJA],
         ["eq", "status", de],
         ["eq", "pagamento_status", "pago"],
         ...(tipo ? [["eq", "tipo", tipo]] : []),
@@ -241,7 +240,6 @@ describe("chamar entregador", () => {
       endereco: "Av. Central, 1",
     });
     expect(comandos[0]).toEqual(["from", "entregadores"]);
-    expect(filtros()).toEqual([["eq", "loja_id", LOJA]]);
   });
 
   it("falha do banco vira aviso, sem detalhe interno", async () => {

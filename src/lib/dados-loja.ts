@@ -14,7 +14,7 @@ export type DigitadoLoja = {
 export type ErrosLoja = Partial<Record<keyof DigitadoLoja, string>>;
 
 /** Pronto para gravar, com os nomes das colunas do banco. */
-export type DadosLoja = {
+type DadosLoja = {
   nome: string;
   slug: string;
   telefone: string;
@@ -24,7 +24,7 @@ export type DadosLoja = {
   pedido_minimo_centavos?: number;
 };
 
-export type ResultadoValidacao =
+type ResultadoValidacao =
   | { ok: true; dados: DadosLoja }
   | { ok: false; erros: ErrosLoja };
 

@@ -1,4 +1,5 @@
 import "server-only";
+import { after } from "next/server";
 import {
   BUCKET_FOTOS,
   ERRO_ENVIAR_FOTO,
@@ -43,7 +44,11 @@ export async function enviarFoto(
 
 /** Só depois de o banco confirmar. Se falhar, sobra um arquivo sem uso, e nada quebra. */
 export async function apagarFoto(supabase: Supabase, ...caminhos: string[]) {
-  if (caminhos.length === 0) return;
   const { error } = await supabase.storage.from(BUCKET_FOTOS).remove(caminhos);
   if (error) console.error("Falha ao apagar a foto:", error.message);
+}
+
+/** Para a foto antiga, depois de gravar: a pessoa não espera o Storage. */
+export function apagarFotoDepois(supabase: Supabase, ...caminhos: string[]) {
+  if (caminhos.length > 0) after(() => apagarFoto(supabase, ...caminhos));
 }

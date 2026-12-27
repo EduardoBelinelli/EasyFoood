@@ -11,5 +11,9 @@ export default defineConfig({
       "server-only": path.join(raiz, "node_modules/server-only/empty.js"),
     },
   },
-  test: { include: ["testes/**/*.test.{ts,tsx}"], environment: "node" },
+  test: {
+    include: ["testes/**/*.test.{ts,tsx}"],
+    environment: "node",
+    setupFiles: ["testes/preparo.ts"],
+  },
 });

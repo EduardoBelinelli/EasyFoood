@@ -1,6 +1,7 @@
 "use client";
 
 import { useOptimistic, useState } from "react";
+import { useConfirmacao } from "@/componentes/confirmacao";
 import { textoTaxa, type Bairro } from "@/lib/bairros";
 import { Interruptor } from "../cardapio/interruptor";
 import { useAcao } from "../cardapio/usar-acao";
@@ -45,6 +46,7 @@ function LinhaBairro({ bairro, aoEditar }: PropsLinha) {
   // Se a gravação falhar, o valor volta sozinho para o que está no banco.
   const [ativo, mostrar] = useOptimistic(bairro.ativo);
   const { erro, salvando, executar } = useAcao();
+  const { perguntar, confirmacao } = useConfirmacao();
   const texto = ativo ? "Entregando" : "Pausado";
 
   function alternar() {
@@ -55,10 +57,13 @@ function LinhaBairro({ bairro, aoEditar }: PropsLinha) {
     });
   }
 
-  function excluir() {
-    const pergunta = `Excluir “${nome}”? Os pedidos antigos continuam guardados.`;
-    if (window.confirm(pergunta)) executar(() => excluirBairro(id));
-  }
+  const excluir = () =>
+    perguntar({
+      titulo: `Excluir “${nome}”?`,
+      texto: "Os pedidos antigos continuam guardados.",
+      acao: "Excluir",
+      aoConfirmar: () => executar(() => excluirBairro(id)),
+    });
 
   return (
     <li className="border-t border-stone-200 py-2">
@@ -103,6 +108,7 @@ function LinhaBairro({ bairro, aoEditar }: PropsLinha) {
           {erro}
         </p>
       )}
+      {confirmacao}
     </li>
   );
 }

@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { exigirLoja } from "@/lib/acesso";
+import { vencerCardapio } from "@/lib/cardapio-guardado";
 import { criarClienteServidor } from "@/lib/supabase/servidor";
 
 /** Não exige login: sair sem estar logado só leva para /entrar. */
@@ -40,6 +41,7 @@ export async function mudarAberta(aberta: boolean): Promise<{ ok: boolean }> {
     console.error("Falha ao abrir ou fechar a loja:", error?.code, error?.message);
     return { ok: false };
   }
+  vencerCardapio(loja.slug);
   revalidatePath("/painel", "layout");
   return { ok: true };
 }

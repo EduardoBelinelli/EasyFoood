@@ -6,6 +6,7 @@ import {
   useRef,
   useState,
   useSyncExternalStore,
+  useTransition,
   type ReactNode,
 } from "react";
 import { ETAPAS_ABERTAS, type Etapa } from "@/lib/etapas";
@@ -13,6 +14,7 @@ import { acompanharPedidos, type Conexao } from "@/lib/pedidos-ao-vivo";
 import type { ListaPedidos, PedidoPainel } from "@/lib/pedidos-painel";
 import { ativarSom, ouvirSom, somLigado, tocarAviso } from "@/lib/som";
 import { criarClienteNavegador } from "@/lib/supabase/navegador";
+import { criarTelaDePedidos, type Tela } from "@/lib/tela-de-pedidos";
 import { ERRO_SALVAR } from "../loja/mensagens";
 import { mudarEtapa } from "./acoes";
 import { CartaoPedido } from "./cartao-pedido";
@@ -34,15 +36,34 @@ async function buscar(): Promise<ListaPedidos | null> {
   }
 }
 
+async function gravar(id: string, de: Etapa, para: Etapa): Promise<string> {
+  try {
+    const resposta = await mudarEtapa(id, de, para);
+    return resposta.ok ? "" : resposta.erro;
+  } catch (falha) {
+    unstable_rethrow(falha);
+    return ERRO_SALVAR;
+  }
+}
+
 type Props = { lojaId: string; inicial: ListaPedidos };
+type Falha = { id: string; numero: number; texto: string };
 
 export function PainelPedidos({ lojaId, inicial }: Props) {
   const [primeira] = useState(inicial);
-  const [{ pedidos, agora }, setLista] = useState(inicial);
+  const [{ pedidos, agora, salvando }, setTela] = useState<Tela>({
+    ...inicial,
+    salvando: [],
+  });
+  const [tela] = useState(() =>
+    criarTelaDePedidos({ inicial, gravar, aoMudar: setTela }),
+  );
   const [conexao, setConexao] = useState<Conexao>("conectando");
   const [aba, setAba] = useState<Etapa | "finalizados">("novo");
   const [abertoId, setAbertoId] = useState<string | null>(null);
-  const [erro, setErro] = useState<{ numero: number; texto: string } | null>(null);
+  // Uma por pedido: o aviso de um não esconde o do outro.
+  const [falhas, setFalhas] = useState<Falha[]>([]);
+  const [, iniciar] = useTransition();
   const aoVivo = useRef<ReturnType<typeof acompanharPedidos>>(null);
   // No servidor, conta como ligado: o botão só aparece se faltar mesmo.
   const comSom = useSyncExternalStore(ouvirSom, somLigado, () => true);
@@ -54,7 +75,7 @@ export function PainelPedidos({ lojaId, inicial }: Props) {
       inicial: primeira,
       buscar,
       aoReceber(lista, chegouNovo) {
-        setLista(lista);
+        tela.receber(lista);
         if (chegouNovo) tocarAviso();
       },
       aoMudarConexao: setConexao,
@@ -69,17 +90,13 @@ export function PainelPedidos({ lojaId, inicial }: Props) {
       document.removeEventListener("visibilitychange", voltou);
       acompanhamento.encerrar();
     };
-  }, [lojaId, primeira]);
+  }, [lojaId, primeira, tela]);
 
-  // Entre uma busca e outra, o "há 5 min" continua andando.
   useEffect(() => {
     const passo = 30_000;
-    const relogio = setInterval(
-      () => setLista((antes) => ({ ...antes, agora: antes.agora + passo })),
-      passo,
-    );
+    const relogio = setInterval(() => tela.passarTempo(passo), passo);
     return () => clearInterval(relogio);
-  }, []);
+  }, [tela]);
 
   const naEtapa = (etapa: Etapa) =>
     pedidos.filter((pedido) => pedido.status === etapa);
@@ -94,18 +111,17 @@ export function PainelPedidos({ lojaId, inicial }: Props) {
     document.title = novos > 0 ? `(${novos}) Pedidos` : "Pedidos";
   }, [novos]);
 
-  async function mudar(pedido: PedidoPainel, para: Etapa) {
-    setErro(null);
-    let texto = "";
-    try {
-      const resposta = await mudarEtapa(pedido.id, pedido.status, para);
-      if (!resposta.ok) texto = resposta.erro;
-    } catch (falha) {
-      unstable_rethrow(falha);
-      texto = ERRO_SALVAR;
-    }
-    if (texto) setErro({ numero: pedido.numero, texto });
-    await aoVivo.current?.atualizar(true);
+  function mudar(pedido: PedidoPainel, para: Etapa) {
+    const { id, numero } = pedido;
+    setFalhas((antes) => antes.filter((falha) => falha.id !== id));
+    // Fora da transição: o cartão muda já neste toque.
+    const gravacao = tela.mudar(pedido, para);
+    // Dentro dela: se o login venceu, a ida para /entrar chega ao Next.
+    iniciar(async () => {
+      const texto = await gravacao;
+      if (texto) setFalhas((antes) => [...antes, { id, numero, texto }]);
+      void aoVivo.current?.atualizar(true);
+    });
   }
 
   const cartao = (pedido: PedidoPainel) => (
@@ -113,12 +129,18 @@ export function PainelPedidos({ lojaId, inicial }: Props) {
       key={pedido.id}
       pedido={pedido}
       agora={agora}
+      salvando={salvando.includes(pedido.id)}
       aoAbrir={() => {
-        setErro(null);
+        setFalhas([]);
         setAbertoId(pedido.id);
       }}
-      aoMudar={(para) => mudar(pedido, para)}
-      aoGravar={async () => aoVivo.current?.atualizar(true)}
+      aoMudar={(para) => {
+        if (tela.aceitaToque()) mudar(pedido, para);
+      }}
+      aoGravar={(entregador) => {
+        tela.trocarEntregador(pedido.id, entregador);
+        void aoVivo.current?.atualizar(true);
+      }}
     />
   );
 
@@ -209,27 +231,32 @@ export function PainelPedidos({ lojaId, inicial }: Props) {
       {aberto && (
         <DetalhesPedido
           pedido={aberto}
-          erro={erro?.texto ?? ""}
+          erro={falhas
+            .map((falha) => (falha.id === aberto.id ? falha.texto : comNumero(falha)))
+            .join(" ")}
+          salvando={salvando.includes(aberto.id)}
           aoCancelar={() => mudar(aberto, "cancelado")}
           aoFechar={() => {
-            setErro(null);
+            setFalhas([]);
             setAbertoId(null);
           }}
         />
       )}
       {/* Preso na tela: o cartão pode ter mudado de coluna. */}
-      {erro && !aberto && (
+      {falhas.length > 0 && !aberto && (
         <div
           role="alert"
           className="fixed inset-x-4 bottom-barra z-20 mx-auto flex max-w-lg items-center justify-between gap-2 rounded-lg border border-red-700 bg-white p-3 text-red-700"
         >
-          <p>
-            Pedido nº {erro.numero}: {erro.texto}
-          </p>
+          <div>
+            {falhas.map((falha) => (
+              <p key={falha.id}>{comNumero(falha)}</p>
+            ))}
+          </div>
           <button
             type="button"
             className="botao-leve"
-            onClick={() => setErro(null)}
+            onClick={() => setFalhas([])}
           >
             Fechar
           </button>
@@ -238,6 +265,8 @@ export function PainelPedidos({ lojaId, inicial }: Props) {
     </div>
   );
 }
+
+const comNumero = ({ numero, texto }: Falha) => `Pedido nº ${numero}: ${texto}`;
 
 function Aba({
   atual,

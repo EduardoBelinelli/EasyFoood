@@ -9,6 +9,7 @@ import {
   type ErrosBairro,
 } from "@/lib/bairros";
 import { idValido } from "@/lib/cardapio";
+import { vencerCardapio } from "@/lib/cardapio-guardado";
 import {
   validarDadosLoja,
   type DigitadoLoja,
@@ -20,18 +21,23 @@ import {
   type ErrosEntregador,
 } from "@/lib/entregadores";
 import { ERRO_ENVIAR_FOTO } from "@/lib/foto";
-import { apagarFoto, conferirFoto, enviarFoto } from "@/lib/guardar-foto";
+import {
+  apagarFoto,
+  apagarFotoDepois,
+  conferirFoto,
+  enviarFoto,
+} from "@/lib/guardar-foto";
 import { criarClienteServidor } from "@/lib/supabase/servidor";
 import type { Resultado } from "../cardapio/acoes";
 import { ERRO_SALVAR } from "./mensagens";
 
-export type ResultadoSalvar =
+type ResultadoSalvar =
   | { ok: true }
   | { ok: false; erros: ErrosLoja; geral?: string };
-export type ResultadoBairro =
+type ResultadoBairro =
   | { ok: true }
   | { ok: false; erros: ErrosBairro; geral?: string };
-export type ResultadoEntregador =
+type ResultadoEntregador =
   | { ok: true }
   | { ok: false; erros: ErrosEntregador; geral?: string };
 
@@ -69,6 +75,9 @@ export async function salvarLoja(
     return { ok: false, erros: {}, geral: ERRO_SALVAR };
   }
 
+  // Se o endereço mudou, vence o antigo e o novo.
+  if (loja) vencerCardapio(loja.slug);
+  vencerCardapio(validacao.dados.slug);
   revalidatePath("/painel", "layout");
   return { ok: true };
 }
@@ -101,6 +110,7 @@ export async function salvarBairro(
     console.error("Falha ao salvar o bairro:", error.code, error.message);
     return FALHA_BAIRRO;
   }
+  vencerCardapio(loja.slug);
   revalidatePath("/painel/loja");
   return { ok: true };
 }
@@ -124,6 +134,7 @@ export async function mudarBairroAtivo(
     console.error("Falha ao mudar o bairro:", error.code, error.message);
     return FALHA;
   }
+  vencerCardapio(loja.slug);
   revalidatePath("/painel/loja");
   return { ok: true };
 }
@@ -142,6 +153,7 @@ export async function excluirBairro(id: string): Promise<Resultado> {
     console.error("Falha ao excluir o bairro:", error.code, error.message);
     return FALHA;
   }
+  vencerCardapio(loja.slug);
   revalidatePath("/painel/loja");
   return { ok: true };
 }
@@ -231,7 +243,8 @@ export async function salvarImagem(
     return FALHA;
   }
 
-  if (antiga) await apagarFoto(supabase, antiga);
+  if (antiga) apagarFotoDepois(supabase, antiga);
+  vencerCardapio(loja.slug);
   revalidatePath("/painel/loja");
   return { ok: true };
 }
@@ -251,6 +264,7 @@ export async function mudarCor(cor: Cor): Promise<Resultado> {
     console.error("Falha ao mudar a cor:", error.code, error.message);
     return FALHA;
   }
+  vencerCardapio(loja.slug);
   revalidatePath("/painel/loja");
   return { ok: true };
 }

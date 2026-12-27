@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useConfirmacao } from "@/componentes/confirmacao";
 import type { BuscaFuncionario } from "@/lib/dados-funcionarios";
 import type { Funcionario } from "@/lib/funcionarios";
 import { mostrarTelefone } from "@/lib/telefone";
@@ -57,11 +58,15 @@ type PropsLinha = { funcionario: Funcionario; aoTrocarSenha: () => void };
 function LinhaFuncionario({ funcionario, aoTrocarSenha }: PropsLinha) {
   const { nome, telefone } = funcionario;
   const { erro, salvando, executar } = useAcao();
+  const { perguntar, confirmacao } = useConfirmacao();
 
-  function excluir() {
-    const pergunta = `Excluir ${nome}? O acesso dele ao painel acaba na hora.`;
-    if (window.confirm(pergunta)) executar(() => excluirFuncionario());
-  }
+  const excluir = () =>
+    perguntar({
+      titulo: `Excluir ${nome}?`,
+      texto: "O acesso dele ao painel acaba na hora.",
+      acao: "Excluir",
+      aoConfirmar: () => executar(() => excluirFuncionario()),
+    });
 
   return (
     <div className="border-t border-stone-200 pt-2">
@@ -98,6 +103,7 @@ function LinhaFuncionario({ funcionario, aoTrocarSenha }: PropsLinha) {
           {erro}
         </p>
       )}
+      {confirmacao}
     </div>
   );
 }

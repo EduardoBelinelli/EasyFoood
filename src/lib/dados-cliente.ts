@@ -3,6 +3,7 @@ import { cache } from "react";
 import { COR_PADRAO, corValida, type Cor } from "./aparencia";
 import { emOrdemAlfabetica, type Bairro, type BairroCliente } from "./bairros";
 import { idValido, type Grupo } from "./cardapio";
+import { guardarPorSlug } from "./cardapio-guardado";
 import type { Etapa } from "./etapas";
 import { enderecoFoto } from "./foto";
 import {
@@ -12,7 +13,6 @@ import {
   type OpcaoCliente,
 } from "./opcoes";
 import type { TipoPedido } from "./pedido";
-import { slugValido } from "./slug";
 import { criarClienteSecreto } from "./supabase/secreta";
 
 // O cliente não tem login: estas leituras usam a chave secreta, que ignora o
@@ -48,8 +48,7 @@ export type CardapioCliente = {
 
 /** Cardápio da loja, só com categorias que têm produto. Null se o slug não existe. */
 export const buscarCardapio = cache(
-  async (slug: string): Promise<CardapioCliente | null> => {
-    if (!slugValido(slug)) return null;
+  guardarPorSlug("cardapio", async (slug): Promise<CardapioCliente | null> => {
     const supabase = criarClienteSecreto();
     const { data: loja, error } = await supabase
       .from("lojas")
@@ -161,7 +160,7 @@ export const buscarCardapio = cache(
         }))
         .filter((categoria) => categoria.produtos.length > 0),
     };
-  },
+  }),
 );
 
 export type PedidoCliente = {

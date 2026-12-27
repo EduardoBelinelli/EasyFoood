@@ -26,19 +26,28 @@ export type Loja = {
 const COLUNAS =
   "id, nome, slug, telefone, endereco, aberta, aceita_entrega, pedido_minimo_centavos, logo_caminho, banner_caminho, cor";
 
+/** O que o sistema usa do login. */
+type Usuario = Pick<User, "id"> & Partial<Pick<User, "app_metadata">>;
+
 type Situacao =
-  | { tipo: "logado"; usuario: User }
+  | { tipo: "logado"; usuario: Usuario }
   | { tipo: "sem-login" }
   | { tipo: "indisponivel" };
 
 /**
- * Pergunta ao Supabase quem é o usuário (getUser valida lá, não só lê o cookie).
+ * Confere aqui mesmo a assinatura e a validade do login, sem ida ao Supabase: ele só é
+ * chamado para buscar a chave pública, que a biblioteca guarda por 10 minutos, ou para
+ * renovar um login vencido. Quem foi excluído ainda passa por aqui até o login vencer,
+ * mas não acha mais a loja, e as regras do banco barram o resto.
  * O cache vale apenas durante uma requisição.
  */
 export const conferirUsuario = cache(async (): Promise<Situacao> => {
   const supabase = await criarClienteServidor();
-  const { data, error } = await supabase.auth.getUser();
-  if (data.user) return { tipo: "logado", usuario: data.user };
+  const { data, error } = await supabase.auth.getClaims();
+  if (data?.claims.sub) {
+    const { sub, app_metadata } = data.claims;
+    return { tipo: "logado", usuario: { id: sub, app_metadata } };
+  }
   if (
     error &&
     (isAuthRetryableFetchError(error) ||
@@ -51,7 +60,7 @@ export const conferirUsuario = cache(async (): Promise<Situacao> => {
 });
 
 /** Sem login, vai para /entrar. Use em toda página e toda ação do painel. */
-export async function exigirUsuario(): Promise<User> {
+export async function exigirUsuario(): Promise<Usuario> {
   const situacao = await conferirUsuario();
   if (situacao.tipo === "sem-login") redirect("/entrar");
   // Supabase fora do ar não é falta de login: mostra a tela de erro.
@@ -62,7 +71,7 @@ export async function exigirUsuario(): Promise<User> {
 }
 
 /** O papel fica no login, e só a chave secreta o grava. */
-function ehFuncionario(usuario: User): boolean {
+function ehFuncionario(usuario: Usuario): boolean {
   return usuario.app_metadata?.papel === ("funcionario" satisfies Papel);
 }
 
