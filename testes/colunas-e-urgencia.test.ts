@@ -98,10 +98,12 @@ function emHtml(no: ReactNode): string {
 const numeros = (html: string) =>
   [...html.matchAll(/PEDIDO Nº (\d+)/g)].map(([, numero]) => Number(numero));
 
-function abrirTela(inicial: ListaPedidos) {
+let lojas = 0;
+function abrirTela(inicial: ListaPedidos, lojaId = `l${++lojas}`) {
   const memoria: Memoria = { vagas: [], vez: 0 };
   const memoriaDaJanela: Memoria = { vagas: [], vez: 0 };
-  const props = { lojaId: "l1", nomeLoja: "X-Tudo", inicial };
+  // Cada teste abre outra loja, para não lembrar da lista do anterior.
+  const props = { lojaId, nomeLoja: "X-Tudo", inicial };
   const tela = () => desenhar(memoria, PainelPedidos, props);
   const achar = (teste: (e: Elemento) => boolean) => todos(tela()).find(teste);
   const cartao = (id: string) =>
@@ -137,6 +139,10 @@ function abrirTela(inicial: ListaPedidos) {
           .filter((e) => e.type === "section")
           .map((e) => [e.props["aria-label"], numeros(emHtml(e))]),
       ),
+    cancelar: () =>
+      (achar((e) => e.type === DetalhesPedido)!.props.aoCancelar as () => void)(),
+    fechar: () =>
+      (achar((e) => e.type === DetalhesPedido)!.props.aoFechar as () => void)(),
     abrir: (id: string) => (cartao(id).props.aoAbrir as () => void)(),
     avancar: (id: string, para: Etapa) =>
       (cartao(id).props.aoMudar as (para: Etapa) => void)(para),
@@ -375,6 +381,61 @@ describe("próximo passo no pedido aberto", () => {
     expect(html).toMatch(/role="alert"[^>]*>Este pedido já foi atualizado\./);
     expect(html).toContain("Pedido recebido");
     expect(botoes[0]).toBe("Começar preparo");
+  });
+});
+
+describe("o pedido já estava em outra etapa", () => {
+  const aviso = "O pedido nº 1 mudou de etapa e não foi cancelado. Confira e tente de novo.";
+
+  it("vai direto para a coluna certa, sem aviso", async () => {
+    const t = abrirTela(lista({}));
+    t.avancar("p1", "em_preparo");
+    await responder({ ok: false, etapa: "saiu_para_entrega" });
+    expect(t.colunas()).toMatchObject({ Novos: [], "Em preparo": [], "Em entrega": [1] });
+    expect(t.html()).not.toContain('role="alert"');
+  });
+
+  it("cancelamento que não aconteceu avisa, na janela e fora dela", async () => {
+    const t = abrirTela(lista({}));
+    t.abrir("p1");
+    t.cancelar();
+    await responder({ ok: false, etapa: "pronto" });
+    expect(t.janela()!.html).toMatch(new RegExp(`role="alert"[^>]*>${aviso}`));
+    expect(t.janela()!.botoes[0]).toBe("Saiu para entrega");
+    vi.advanceTimersByTime(400);
+    t.fechar();
+    t.abrir("p1");
+    t.cancelar();
+    t.fechar();
+    await responder({ ok: false, etapa: "saiu_para_entrega" });
+    expect(t.html()).toContain(`<p>${aviso}</p>`); // sem repetir "Pedido nº 1:"
+    expect(t.colunas()).toMatchObject({ "Em entrega": [1] });
+  });
+
+  it("cancelado de verdade não avisa", async () => {
+    const t = abrirTela(lista({}));
+    t.abrir("p1");
+    t.cancelar();
+    await responder({ ok: true });
+    expect(t.janela()!.html).not.toContain('role="alert"');
+    expect(t.janela()!.botoes).toEqual(["Fechar"]);
+  });
+});
+
+describe("voltar para a tela pelo navegador", () => {
+  it("a página guardada, com a lista antiga, não desfaz o que já mudou", async () => {
+    const guardada = lista({}, {});
+    const t = abrirTela(guardada, "loja");
+    t.avancar("p1", "em_preparo");
+    await responder({ ok: true });
+    expect(abrirTela(guardada, "loja").colunas()).toMatchObject({
+      Novos: [2],
+      "Em preparo": [1],
+    });
+    // Outra loja, ou uma página aberta depois, vale como veio.
+    expect(abrirTela(guardada, "outra").colunas()).toMatchObject({ Novos: [1, 2] });
+    const nova = { ...lista({ status: "pronto" }), agora: AGORA + 1 };
+    expect(abrirTela(nova, "loja").colunas()).toMatchObject({ Prontos: [1] });
   });
 });
 

@@ -9,12 +9,33 @@ export type Tela = ListaPedidos & {
   salvando: string[];
 };
 
+/** "" se gravou, o aviso se falhou, ou a etapa em que o pedido já estava. */
+type Resultado = string | { etapa: Etapa };
+
 type Opcoes = {
   inicial: ListaPedidos;
-  /** Devolve o aviso para a pessoa, ou "" se gravou. */
-  gravar: (id: string, de: Etapa, para: Etapa) => Promise<string>;
+  gravar: (id: string, de: Etapa, para: Etapa) => Promise<Resultado>;
   aoMudar: (tela: Tela) => void;
 };
+
+/** A última lista que esta aba mostrou, e a hora da página mais nova que ela abriu. */
+let ultima: { lojaId: string; aberta: number; lista: ListaPedidos } | null = null;
+
+export function lembrarLista(lojaId: string, aberta: number, lista: ListaPedidos) {
+  const antes = ultima?.lojaId === lojaId ? ultima.aberta : 0;
+  ultima = { lojaId, aberta: Math.max(aberta, antes), lista };
+}
+
+/**
+ * Ao tocar em Voltar, o navegador reabre a página com a lista de quando ela foi aberta,
+ * sem buscar de novo: os pedidos apareceriam em etapas por onde já passaram. Nesse
+ * caso, vale a última lista mostrada.
+ */
+export function listaParaAbrir(lojaId: string, daPagina: ListaPedidos): ListaPedidos {
+  return ultima?.lojaId === lojaId && daPagina.agora <= ultima.aberta
+    ? ultima.lista
+    : daPagina;
+}
 
 /**
  * O que a tela Pedidos mostra: a lista do servidor com as mudanças que ainda estão sendo
@@ -67,8 +88,11 @@ export function criarTelaDePedidos({ inicial, gravar, aoMudar }: Opcoes) {
      */
     aceitaToque: () => performance.now() - ultimaMudanca >= PAUSA,
 
-    /** Muda na tela antes de gravar. Se falhar, desfaz só este pedido e devolve o aviso. */
-    async mudar(pedido: PedidoPainel, para: Etapa): Promise<string> {
+    /**
+     * Muda na tela antes de gravar. Se falhar, desfaz só este pedido; se ele já estava em
+     * outra etapa, vai para ela.
+     */
+    async mudar(pedido: PedidoPainel, para: Etapa): Promise<Resultado> {
       const { id, status: de } = pedido;
       if (mudancas.has(id)) return "";
       // O mais recente dos finalizados fica em primeiro.
@@ -79,16 +103,19 @@ export function criarTelaDePedidos({ inicial, gravar, aoMudar }: Opcoes) {
       ultimaMudanca = performance.now();
       mostrar();
 
-      let gravou = false;
+      let certa: typeof mudanca | null = null;
       try {
-        const aviso = await gravar(id, de, para);
-        gravou = !aviso;
-        return aviso;
+        const resultado = await gravar(id, de, para);
+        if (typeof resultado === "object") {
+          certa = { ...mudanca, status: resultado.etapa };
+        } else if (!resultado) certa = mudanca;
+        return resultado;
       } finally {
         mudancas.delete(id);
         // Uma lista mais nova pode já ter trazido um passo seguinte: esse vale.
-        if (gravou) trocar(id, (p) => (p.status === de ? { ...p, ...mudanca } : p));
-        else ultimaMudanca = performance.now(); // o cartão voltou, e outro desceu
+        if (certa) trocar(id, (p) => (p.status === de ? { ...p, ...certa } : p));
+        // O cartão saiu de novo do lugar, e outro desceu.
+        if (certa !== mudanca) ultimaMudanca = performance.now();
         mostrar();
       }
     },

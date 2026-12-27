@@ -69,7 +69,6 @@ const digitado = {
   bairroId: "",
   rua: "",
   numero: "",
-  complemento: "",
   referencia: "",
   observacao: "",
 };
@@ -79,7 +78,6 @@ const entrega = {
   bairroId: BAIRRO,
   rua: " Rua das Flores ",
   numero: " s/n ",
-  complemento: "apto 4",
   referencia: "",
 };
 
@@ -251,7 +249,6 @@ describe("validarPedido", () => {
     ["rua", { ...entrega, rua: "a".repeat(121) }],
     ["numero", { ...entrega, numero: " " }],
     ["numero", { ...entrega, numero: "1".repeat(21) }],
-    ["complemento", { ...entrega, complemento: "a".repeat(61) }],
     ["referencia", { ...entrega, referencia: "a".repeat(101) }],
     ["observacao", { observacao: "a".repeat(301) }],
   ])("aponta erro em %s: %j", (campo, mudanca) => {
@@ -270,7 +267,6 @@ describe("validarPedido", () => {
     const limite = {
       rua: "a".repeat(120),
       numero: "1".repeat(20),
-      complemento: "a".repeat(60),
       referencia: "a".repeat(100),
     };
     expect(errosDe({ ...entrega, ...limite })).toEqual([]);
@@ -386,7 +382,6 @@ describe("enviarPedido", () => {
       bairro_id: BAIRRO,
       rua: "Rua das Flores",
       numero: "s/n",
-      complemento: "apto 4",
       referencia: "",
     });
     expect(JSON.stringify(enviado)).not.toMatch(/taxa|minimo|Falso/);

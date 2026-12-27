@@ -5,7 +5,7 @@ import { proximoPasso, textoDaEtapa, type Etapa } from "@/lib/etapas";
 import { haQuantoTempo } from "@/lib/horario";
 import type { PedidoPainel } from "@/lib/pedidos-painel";
 import { ChamarEntregador } from "./chamar-entregador";
-import { ItensDoCupom, Linha, Situacao, Titulo, TRACEJADO, Valores } from "./cupom";
+import { Endereco, ItensDoCupom, Linha, Situacao, Titulo, TRACEJADO, Valores } from "./cupom";
 
 type Props = {
   pedido: PedidoPainel;
@@ -50,13 +50,11 @@ export function CartaoPedido({
         <Linha rotulo="Tipo">
           {pedido.tipo === "entrega" ? "Entrega" : "Retirada"}
         </Linha>
-        {pedido.entrega_bairro && (
-          <Linha rotulo="Bairro">{pedido.entrega_bairro}</Linha>
-        )}
         {pedido.entregador_nome && (
           <Linha rotulo="Entregador">{pedido.entregador_nome}</Linha>
         )}
         <Linha rotulo="Pago">{haQuantoTempo(pedido.pago_em, agora)}</Linha>
+        <Endereco pedido={pedido} />
         <span className={TRACEJADO} />
         <ItensDoCupom pedido={pedido} />
         <span className={TRACEJADO} />

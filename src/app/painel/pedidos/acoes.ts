@@ -10,15 +10,16 @@ import { ERRO_SALVAR } from "../loja/mensagens";
 import { ERRO_ENTREGADOR_EXCLUIDO, ERRO_ENTREGADORES } from "./mensagens";
 
 /**
- * "de" é a etapa que estava na tela: se já não for a do banco, nada é gravado. O
- * mesmo vale para o tipo, quando o passo é só da entrega ou só da retirada. Não lê a
- * loja antes: quem impede mexer em pedido de outra é a regra do banco (minhas_lojas).
+ * "de" é a etapa que estava na tela: se já não for a do banco, nada é gravado, e a
+ * resposta traz a etapa de agora. Se for a pedida, conta como gravado. O mesmo vale para o
+ * tipo, quando o passo é só da entrega ou só da retirada. Não lê a loja antes: quem
+ * impede mexer em pedido de outra é a regra do banco (minhas_lojas).
  */
 export async function mudarEtapa(
   id: string,
   de: Etapa,
   para: Etapa,
-): Promise<{ ok: true } | { ok: false; erro: string }> {
+): Promise<{ ok: true } | { ok: false; erro: string } | { ok: false; etapa: Etapa }> {
   await exigirUsuario();
   const tipos = tiposDoPasso(de, para);
   if (!idValido(id) || tipos.length === 0) {
@@ -39,10 +40,21 @@ export async function mudarEtapa(
     console.error("Falha ao mudar a etapa:", error.code, error.message);
     return { ok: false, erro: ERRO_SALVAR };
   }
-  if (data.length === 0) {
-    return { ok: false, erro: "Este pedido já foi atualizado." };
+  if (data.length > 0) return { ok: true };
+
+  const atual = await supabase
+    .from("pedidos")
+    .select("status")
+    .eq("id", id)
+    .maybeSingle<{ status: Etapa }>();
+  if (atual.error) {
+    console.error("Falha ao ler a etapa:", atual.error.code, atual.error.message);
   }
-  return { ok: true };
+  const etapa = atual.data?.status;
+  if (etapa === para) return { ok: true };
+  // Não achou o pedido, ou ele continua onde estava: não gravou por outro motivo.
+  if (!etapa || etapa === de) return { ok: false, erro: ERRO_SALVAR };
+  return { ok: false, etapa };
 }
 
 /**

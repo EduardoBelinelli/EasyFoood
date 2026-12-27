@@ -63,6 +63,32 @@
       }
     }
   }
+  /* A linha do menu do cliente. O botão do carrinho fica na página, com
+     data-ver-carrinho, e empurra o menu para a esquerda. */
+  .lugar-do-menu {
+    @apply pointer-events-none fixed right-[calc(100%-100vw)] bottom-[max(0.75rem,env(safe-area-inset-bottom))] left-0 z-10 grid grid-cols-[1fr_auto_1fr] px-3 transition-[grid-template-columns] duration-300 ease-in-out motion-reduce:transition-none;
+
+    @variant max-lg {
+      &:has(~ * [data-ver-carrinho]) {
+        grid-template-columns: 0fr auto 1fr;
+        /* Só o nome do Cardápio, que é a página aberta, disputa lugar com o botão. */
+        li:not(:first-child) {
+          --nome: 0fr;
+        }
+      }
+    }
+    /* Até estas larguras, o menu com nome e o botão não cabem na mesma linha. */
+    @media (width < 25.5rem) {
+      &:has(~ * [data-ver-carrinho]) li {
+        --nome: 0fr;
+      }
+    }
+    @media (width < 28rem) {
+      &:has(~ * [data-ver-carrinho="longo"]) li {
+        --nome: 0fr;
+      }
+    }
+  }
   /* --topo e --altura: a parte visível da tela, sem o teclado (janela-cheia.ts). */
   .janela-cheia {
     @apply m-0 max-h-none w-full max-w-none flex-col overflow-hidden bg-white text-stone-900 backdrop:bg-black/50 open:flex;

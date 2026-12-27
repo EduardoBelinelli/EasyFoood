@@ -136,8 +136,8 @@ export function Finalizar({
           <div role="radiogroup" aria-label="Como receber">
             {(
               [
-                ["retirada", "Retirar no local"],
                 ["entrega", "Receber em casa"],
+                ["retirada", "Retirar no local"],
               ] as const
             ).map(
               ([tipo, texto]) =>
@@ -193,9 +193,6 @@ export function Finalizar({
               </Campo>
               {campo("rua", "Rua", { autoComplete: "address-line1" })}
               {campo("numero", "Número", { autoComplete: "off" })}
-              {campo("complemento", "Complemento (opcional)", {
-                autoComplete: "off",
-              })}
               {campo("referencia", "Ponto de referência (opcional)", {
                 autoComplete: "off",
               })}

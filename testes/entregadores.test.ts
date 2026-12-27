@@ -124,7 +124,7 @@ describe("mudarEtapa confere o tipo na mesma gravação", () => {
     banco.resposta = { data: [] };
     expect(await mudarEtapa(PEDIDO, "pronto", "concluido")).toEqual({
       ok: false,
-      erro: "Este pedido já foi atualizado.",
+      erro: "Não consegui salvar. Tente de novo.",
     });
   });
 });

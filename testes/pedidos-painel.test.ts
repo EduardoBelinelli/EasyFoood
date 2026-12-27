@@ -113,11 +113,11 @@ describe("mudarEtapa", () => {
     ]);
   });
 
-  it("outro aparelho já mudou: avisa", async () => {
+  it("não achou o pedido: avisa", async () => {
     banco.resposta = { data: [] };
     expect(await mudarEtapa(PEDIDO, "novo", "em_preparo")).toEqual({
       ok: false,
-      erro: "Este pedido já foi atualizado.",
+      erro: "Não consegui salvar. Tente de novo.",
     });
   });
 
@@ -478,22 +478,27 @@ describe("endereço de entrega no painel", () => {
     };
   };
 
-  it("cartão mostra o bairro; detalhes, o endereço e a referência", () => {
+  it("cartão e detalhes mostram o endereço completo e a referência", () => {
     const { cartao, detalhes } = telas(base);
     expect(cartao).toMatch(/>Tipo<\/span><span[^>]*>Entrega<\/span>/);
-    expect(cartao).toMatch(/>Bairro<\/span><span[^>]*>Centro<\/span>/);
-    expect(detalhes).toContain("Rua das Flores, 123, apto 4 - Centro");
-    expect(detalhes).toContain(">Ponto de referência: perto da praça<");
+    for (const tela of [cartao, detalhes]) {
+      expect(tela).toContain(">ENTREGAR EM<");
+      expect(tela).toContain(">Rua das Flores, 123, apto 4 - Centro<");
+      expect(tela).toContain(">Ponto de referência: perto da praça<");
+      expect(tela).not.toContain(">Bairro<");
+    }
   });
 
   it("pedido antigo e retirada ficam como antes", () => {
     const { cartao, detalhes } = telas(antigo);
     expect(cartao).toContain(">Entrega</span>");
-    expect(detalhes).toContain("Rua A, 10, Centro");
-    expect(detalhes).not.toContain("Ponto de referência");
+    for (const tela of [cartao, detalhes]) {
+      expect(tela).toContain("Rua A, 10, Centro");
+      expect(tela).not.toContain("Ponto de referência");
+    }
     const retirada = telas({ ...antigo, tipo: "retirada", endereco_entrega: null });
     expect(retirada.cartao).toContain(">Retirada</span>");
-    expect(retirada.detalhes).not.toContain("ENTREGAR EM");
+    expect(retirada.cartao + retirada.detalhes).not.toContain("ENTREGAR EM");
   });
 
   it("a busca do painel traz o bairro e a referência", async () => {
@@ -568,8 +573,10 @@ describe("cupom do pedido, no cartão e na janela", () => {
       "PEDIDO Nº 12",
       "Cliente|Ana",
       "Tipo|Entrega",
-      "Bairro|Centro",
       "Pago|há 5 min",
+      "ENTREGAR EM",
+      "Rua das Flores, 123 - Centro",
+      "Ponto de referência: perto da praça",
       "Troco para 100",
       "2× X-Salada|R$ 59,80",
       "Adicionais: Bacon, Ovo",
@@ -581,7 +588,7 @@ describe("cupom do pedido, no cartão e na janela", () => {
     ]);
   });
 
-  it("retirada: sem bairro e sem taxa de entrega", () => {
+  it("retirada: sem endereço e sem taxa de entrega", () => {
     const cupom = linhas({
       tipo: "retirada",
       entrega_bairro: null,
@@ -590,7 +597,7 @@ describe("cupom do pedido, no cartão e na janela", () => {
     });
     expect(cupom).toContain("Tipo|Retirada");
     expect(cupom).toContain("TOTAL|R$ 1.234,56");
-    expect(cupom.join()).not.toMatch(/Bairro|Taxa de entrega/);
+    expect(cupom.join()).not.toMatch(/ENTREGAR EM|referência|Taxa de entrega/);
   });
 
   it.each([

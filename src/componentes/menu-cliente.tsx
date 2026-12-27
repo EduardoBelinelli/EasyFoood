@@ -11,14 +11,18 @@ export function MenuCliente({ slug }: { slug: string }) {
   const perfil = `${cardapio}/perfil`;
   const caminho = usePathname();
   return (
-    <BarraMenu
-      rotulo="Menu da loja"
-      itens={[
-        { href: cardapio, nome: "Cardápio", icone: ICONE_TALHERES },
-        { href: pedidos, nome: "Meus pedidos", icone: ICONE_COMANDA },
-        { href: perfil, nome: "Perfil", icone: ICONE_PESSOA },
-      ]}
-      atual={caminho === cardapio || caminho === perfil ? caminho : pedidos}
-    />
+    // No centro ou, com o botão do carrinho na tela, à esquerda (globals.css).
+    <div className="lugar-do-menu">
+      <BarraMenu
+        rotulo="Menu da loja"
+        itens={[
+          { href: cardapio, nome: "Cardápio", icone: ICONE_TALHERES },
+          { href: pedidos, nome: "Meus pedidos", icone: ICONE_COMANDA },
+          { href: perfil, nome: "Perfil", icone: ICONE_PESSOA },
+        ]}
+        atual={caminho === cardapio || caminho === perfil ? caminho : pedidos}
+        lugar="pointer-events-auto col-start-2 min-w-0"
+      />
+    </div>
   );
 }

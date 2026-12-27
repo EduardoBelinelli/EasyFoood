@@ -189,7 +189,6 @@ describe("finalizar", () => {
       bairroId: "",
       rua: "Rua A",
       numero: "",
-      complemento: "",
       referencia: "",
       observacao: "",
       ...pedido,

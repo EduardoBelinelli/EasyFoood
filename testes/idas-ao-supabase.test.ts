@@ -198,6 +198,39 @@ describe("quantas idas cada coisa faz", () => {
     );
   });
 
+  it("mudarEtapa: só lê a etapa se a gravação não achou o pedido na esperada", async () => {
+    const { mudarEtapa } = await import("@/app/painel/pedidos/acoes");
+    const mudar = async (atual: () => Response) => {
+      idas.length = 0;
+      enderecos.length = 0;
+      respostas["PATCH /rest/v1/pedidos"] = () => json([]);
+      respostas["GET /rest/v1/pedidos"] = atual;
+      return mudarEtapa(PEDIDO, "novo", "em_preparo");
+    };
+    const salvar = { ok: false, erro: "Não consegui salvar. Tente de novo." };
+    expect(await mudar(() => json([{ status: "em_preparo" }]))).toEqual({ ok: true });
+    expect(idas).toEqual(["PATCH /rest/v1/pedidos", "GET /rest/v1/pedidos"]);
+    expect(enderecos[1]).toBe(`?select=status&id=eq.${PEDIDO}`);
+    expect(await mudar(() => json([{ status: "cancelado" }]))).toEqual({
+      ok: false,
+      etapa: "cancelado",
+    });
+    // Continua onde estava, não existe para esta loja, ou a leitura falhou.
+    expect(await mudar(() => json([{ status: "novo" }]))).toEqual(salvar);
+    expect(await mudar(() => json([]))).toEqual(salvar);
+    expect(await mudar(() => json({ code: "XX000", message: "x" }, 500))).toEqual(salvar);
+  });
+
+  it("mudarEtapa: falha do banco avisa, sem ler mais nada", async () => {
+    const { mudarEtapa } = await import("@/app/painel/pedidos/acoes");
+    respostas["PATCH /rest/v1/pedidos"] = () => json({ code: "XX000", message: "x" }, 500);
+    expect(await mudarEtapa(PEDIDO, "novo", "em_preparo")).toEqual({
+      ok: false,
+      erro: "Não consegui salvar. Tente de novo.",
+    });
+    expect(idas).toEqual(["PATCH /rest/v1/pedidos"]);
+  });
+
   it("escolherEntregador: 2; para tirar, 1", async () => {
     const { escolherEntregador } = await import("@/app/painel/pedidos/acoes");
     expect(await escolherEntregador(PEDIDO, ENTREGADOR)).toEqual({ ok: true });

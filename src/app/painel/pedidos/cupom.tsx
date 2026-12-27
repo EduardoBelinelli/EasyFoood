@@ -33,6 +33,21 @@ export function Linha({ rotulo, children }: { rotulo: string; children: ReactNod
   );
 }
 
+/** Para onde levar, com o tracejado de cima. Nada na retirada. */
+export function Endereco({ pedido }: { pedido: PedidoPainel }) {
+  if (pedido.tipo !== "entrega") return null;
+  return (
+    <>
+      <span className={TRACEJADO} />
+      <span>ENTREGAR EM</span>
+      <span className="text-xl font-bold">{pedido.endereco_entrega}</span>
+      {pedido.entrega_referencia && (
+        <span>Ponto de referência: {pedido.entrega_referencia}</span>
+      )}
+    </>
+  );
+}
+
 /** O nome comprido quebra a linha; o preço fica inteiro. */
 function Valor({ centavos, children }: { centavos: number; children: ReactNode }) {
   return (

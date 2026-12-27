@@ -254,8 +254,8 @@ describe("cartão e detalhes", () => {
     },
   );
 
-  it("a linha vem depois de Bairro no cartão e de Tipo nos detalhes", () => {
-    expect(rotulos(cartao(comZe)).join()).toContain("Bairro,Entregador,Pago");
+  it("a linha vem depois de Tipo, no cartão e nos detalhes", () => {
+    expect(rotulos(cartao(comZe)).join()).toContain("Tipo,Entregador,Pago");
     expect(rotulos(detalhes(comZe)).join()).toContain("Tipo,Entregador");
   });
 });

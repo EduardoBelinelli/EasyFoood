@@ -8,7 +8,7 @@ import { dataEHora } from "@/lib/horario";
 import type { PedidoPainel } from "@/lib/pedidos-painel";
 import { normalizarTelefone } from "@/lib/telefone";
 import { linkWhatsApp, mensagemAoCliente } from "@/lib/whatsapp";
-import { ItensDoCupom, Linha, Situacao, Titulo, TRACEJADO, Valores } from "./cupom";
+import { Endereco, ItensDoCupom, Linha, Situacao, Titulo, TRACEJADO, Valores } from "./cupom";
 
 type Props = {
   pedido: PedidoPainel;
@@ -88,16 +88,7 @@ export function DetalhesPedido({
         {pedido.entregador_nome && (
           <Linha rotulo="Entregador">{pedido.entregador_nome}</Linha>
         )}
-        {pedido.tipo === "entrega" && (
-          <>
-            <span className={TRACEJADO} />
-            <span>ENTREGAR EM</span>
-            <span className="text-xl font-bold">{pedido.endereco_entrega}</span>
-            {pedido.entrega_referencia && (
-              <span>Ponto de referência: {pedido.entrega_referencia}</span>
-            )}
-          </>
-        )}
+        <Endereco pedido={pedido} />
         <span className={TRACEJADO} />
         <ItensDoCupom pedido={pedido} comUnidade />
         <span className={TRACEJADO} />

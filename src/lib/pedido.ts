@@ -12,7 +12,6 @@ export type DigitadoPedido = {
   bairroId: string;
   rua: string;
   numero: string;
-  complemento: string;
   referencia: string;
   observacao: string;
 };
@@ -22,7 +21,6 @@ type EnderecoEntrega = {
   bairro_id: string;
   rua: string;
   numero: string;
-  complemento: string;
   referencia: string;
 };
 
@@ -70,16 +68,14 @@ export function validarPedido(
       bairro_id: texto(digitado?.bairroId),
       rua: texto(digitado?.rua),
       numero: texto(digitado?.numero),
-      complemento: texto(digitado?.complemento),
       referencia: texto(digitado?.referencia),
     };
-    const { bairro_id, rua, numero, complemento, referencia } = endereco;
+    const { bairro_id, rua, numero, referencia } = endereco;
     if (!idValido(bairro_id)) erros.bairroId = "Escolha o bairro.";
     if (!rua) erros.rua = "Escreva a rua.";
     else if (rua.length > 120) erros.rua = "Use no máximo 120 letras.";
     if (!numero) erros.numero = "Escreva o número. Se não tiver, escreva s/n.";
     else if (numero.length > 20) erros.numero = "Use no máximo 20 letras.";
-    if (complemento.length > 60) erros.complemento = "Use no máximo 60 letras.";
     if (referencia.length > 100) erros.referencia = "Use no máximo 100 letras.";
   }
   if (observacao.length > 300) erros.observacao = "Use no máximo 300 letras.";

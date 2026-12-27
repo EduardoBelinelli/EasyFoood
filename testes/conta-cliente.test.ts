@@ -558,7 +558,6 @@ describe("pedido com e sem conta", () => {
     bairroId: "",
     rua: "",
     numero: "",
-    complemento: "",
     referencia: "",
     observacao: "",
   };

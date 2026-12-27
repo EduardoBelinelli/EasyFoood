@@ -6,10 +6,10 @@ import { CORES } from "@/lib/aparencia";
 import { categoriaMarcada, filtrarCardapio, TODOS, type Filtro } from "@/lib/busca";
 import { adicionarItem, MAXIMO_LINHAS, substituirItem } from "@/lib/carrinho";
 import type { CardapioCliente, ProdutoCliente } from "@/lib/dados-cliente";
-import { centavosParaTexto } from "@/lib/dinheiro";
 import { novaChaveEnvio, type DigitadoPedido } from "@/lib/pedido";
 import { codigosGuardados } from "@/lib/pedidos-navegador";
 import { mostrarTelefone } from "@/lib/telefone";
+import { BotaoCarrinho } from "./botao-carrinho";
 import { Carrinho } from "./carrinho";
 import { apagarRecado, recadoParaAbrir } from "./carrinho-repetido";
 import { CartaoProduto } from "./cartao-produto";
@@ -46,11 +46,10 @@ export function LojaCliente({ cardapio, telefoneDaConta }: Props) {
   const [digitado, setDigitado] = useState<DigitadoPedido>({
     nome: "",
     telefone: mostrarTelefone(telefoneDaConta ?? ""),
-    tipo: "retirada",
+    tipo: "entrega", // sem entrega na loja, a tela mostra só a retirada
     bairroId: "",
     rua: "",
     numero: "",
-    complemento: "",
     referencia: "",
     observacao: "",
   });
@@ -101,15 +100,12 @@ export function LojaCliente({ cardapio, telefoneDaConta }: Props) {
   const editar = (editando: number) =>
     setJanela({ produto: carrinho.linhas[editando].produto, editando });
   const finalizar = () => setJanela("finalizar");
-  const temBarra = aberta && carrinho.quantidade > 0;
 
   return (
     <div
       // A cor da loja vale para tudo aqui dentro, inclusive as janelas.
       style={{ "--color-destaque": CORES[cardapio.cor] } as CSSProperties}
-      className={`min-h-dvh bg-stone-100 lg:pb-barra ${
-        temBarra ? "pb-[calc(var(--spacing-barra)+3.5rem)]" : "pb-barra"
-      }`}
+      className="min-h-dvh bg-stone-100 pb-barra"
     >
       <TopoLoja cardapio={cardapio} />
       <div className="mx-auto max-w-7xl px-4">
@@ -217,16 +213,12 @@ export function LojaCliente({ cardapio, telefoneDaConta }: Props) {
         )}
       </div>
 
-      {temBarra && (
-        <button
-          type="button"
-          className="botao fixed inset-x-4 bottom-barra z-10 mx-auto flex max-w-2xl shadow-lg lg:hidden"
-          onClick={() => setJanela("carrinho")}
-        >
-          Ver carrinho • {carrinho.quantidade}{" "}
-          {carrinho.quantidade === 1 ? "item" : "itens"} •{" "}
-          {centavosParaTexto(carrinho.subtotal)}
-        </button>
+      {aberta && carrinho.quantidade > 0 && (
+        <BotaoCarrinho
+          quantidade={carrinho.quantidade}
+          subtotal={carrinho.subtotal}
+          aoAbrir={() => setJanela("carrinho")}
+        />
       )}
 
       {janela === "carrinho" && !telaLarga && (

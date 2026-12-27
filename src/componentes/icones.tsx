@@ -40,6 +40,14 @@ export const ICONE_TALHERES = (
   </Icone>
 );
 
+export const ICONE_CARRINHO = (
+  <Icone>
+    <path d="M2.5 3.5h2.7l2.6 11.5h10.4l2.3-8.5H6" />
+    <circle cx="9" cy="19.5" r="1.25" />
+    <circle cx="17" cy="19.5" r="1.25" />
+  </Icone>
+);
+
 export const ICONE_PESSOA = (
   <Icone>
     <circle cx="12" cy="7.5" r="4" />

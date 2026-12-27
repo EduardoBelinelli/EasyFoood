@@ -14,12 +14,18 @@ import { acompanharPedidos, type Conexao } from "@/lib/pedidos-ao-vivo";
 import type { ListaPedidos, PedidoPainel } from "@/lib/pedidos-painel";
 import { ativarSom, ouvirSom, somLigado, tocarAviso } from "@/lib/som";
 import { criarClienteNavegador } from "@/lib/supabase/navegador";
-import { criarTelaDePedidos, type Tela } from "@/lib/tela-de-pedidos";
+import {
+  criarTelaDePedidos,
+  lembrarLista,
+  listaParaAbrir,
+  type Tela,
+} from "@/lib/tela-de-pedidos";
 import { MINUTOS_PARA_URGENCIA, pedidosUrgentes } from "@/lib/urgencia";
 import { ERRO_SALVAR } from "../loja/mensagens";
 import { mudarEtapa } from "./acoes";
 import { CartaoPedido } from "./cartao-pedido";
 import { DetalhesPedido } from "./detalhes-pedido";
+import { avisoNaoCancelado } from "./mensagens";
 
 async function buscar(): Promise<ListaPedidos | null> {
   try {
@@ -37,10 +43,11 @@ async function buscar(): Promise<ListaPedidos | null> {
   }
 }
 
-async function gravar(id: string, de: Etapa, para: Etapa): Promise<string> {
+async function gravar(id: string, de: Etapa, para: Etapa) {
   try {
     const resposta = await mudarEtapa(id, de, para);
-    return resposta.ok ? "" : resposta.erro;
+    if (resposta.ok) return "";
+    return "etapa" in resposta ? { etapa: resposta.etapa } : resposta.erro;
   } catch (falha) {
     unstable_rethrow(falha);
     return ERRO_SALVAR;
@@ -48,16 +55,24 @@ async function gravar(id: string, de: Etapa, para: Etapa): Promise<string> {
 }
 
 type Props = { lojaId: string; nomeLoja: string; inicial: ListaPedidos };
-type Falha = { id: string; numero: number; texto: string };
+/** "completo" diz de qual pedido é, para fora da janela dele. */
+type Falha = { id: string; texto: string; completo: string };
 
 export function PainelPedidos({ lojaId, nomeLoja, inicial }: Props) {
-  const [primeira] = useState(inicial);
+  const [primeira] = useState(() => listaParaAbrir(lojaId, inicial));
   const [{ pedidos, agora, salvando }, setTela] = useState<Tela>({
-    ...inicial,
+    ...primeira,
     salvando: [],
   });
   const [tela] = useState(() =>
-    criarTelaDePedidos({ inicial, gravar, aoMudar: setTela }),
+    criarTelaDePedidos({
+      inicial: primeira,
+      gravar,
+      aoMudar(nova) {
+        lembrarLista(lojaId, inicial.agora, nova);
+        setTela(nova);
+      },
+    }),
   );
   const [conexao, setConexao] = useState<Conexao>("conectando");
   const [aba, setAba] = useState<Coluna | "urgencia" | "finalizados">("novo");
@@ -121,8 +136,15 @@ export function PainelPedidos({ lojaId, nomeLoja, inicial }: Props) {
     const gravacao = tela.mudar(pedido, para);
     // Dentro dela: se o login venceu, a ida para /entrar chega ao Next.
     iniciar(async () => {
-      const texto = await gravacao;
-      if (texto) setFalhas((antes) => [...antes, { id, numero, texto }]);
+      const resultado = await gravacao;
+      if (typeof resultado === "string" && resultado) {
+        const completo = `Pedido nº ${numero}: ${resultado}`;
+        setFalhas((antes) => [...antes, { id, texto: resultado, completo }]);
+      } else if (resultado && para === "cancelado") {
+        // Nas outras mudanças, basta o cartão ir para a etapa certa.
+        const texto = avisoNaoCancelado(numero);
+        setFalhas((antes) => [...antes, { id, texto, completo: texto }]);
+      }
       void aoVivo.current?.atualizar(true);
     });
   }
@@ -256,7 +278,7 @@ export function PainelPedidos({ lojaId, nomeLoja, inicial }: Props) {
           pedido={aberto}
           nomeLoja={nomeLoja}
           erro={falhas
-            .map((falha) => (falha.id === aberto.id ? falha.texto : comNumero(falha)))
+            .map((falha) => (falha.id === aberto.id ? falha.texto : falha.completo))
             .join(" ")}
           salvando={salvando.includes(aberto.id)}
           aceitaToque={tela.aceitaToque}
@@ -276,7 +298,7 @@ export function PainelPedidos({ lojaId, nomeLoja, inicial }: Props) {
         >
           <div>
             {falhas.map((falha) => (
-              <p key={falha.id}>{comNumero(falha)}</p>
+              <p key={falha.id}>{falha.completo}</p>
             ))}
           </div>
           <button
@@ -291,8 +313,6 @@ export function PainelPedidos({ lojaId, nomeLoja, inicial }: Props) {
     </div>
   );
 }
-
-const comNumero = ({ numero, texto }: Falha) => `Pedido nº ${numero}: ${texto}`;
 
 function Aba({
   atual,
