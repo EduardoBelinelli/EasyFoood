@@ -7,6 +7,8 @@ import { AcessoEncerrado } from "../acesso-encerrado";
 
 export const metadata: Metadata = { title: "Perfil" };
 
+const ACESSOS = { dono: "Dono", funcionario: "Funcionário", master: "Master" };
+
 /** Só para leitura. O usuário e o telefone já vêm no login: nenhuma ida a mais. */
 export default async function PaginaPerfil() {
   if (!configSupabase()) return null; // o layout mostra o aviso
@@ -31,15 +33,15 @@ export default async function PaginaPerfil() {
         />
         <Dado
           nome="Acesso"
-          valor={loja?.papel === "funcionario" ? "Funcionário" : "Dono"}
+          valor={ACESSOS[loja?.papel ?? "dono"]}
         />
         <Dado nome="Loja" valor={loja?.nome ?? "Nenhuma loja cadastrada"}>
-          {loja?.papel !== "funcionario" && (
+          {loja && loja.papel !== "funcionario" && (
             <Link
               href="/painel/loja"
               className="botao-leve mt-2 border border-stone-300"
             >
-              {loja ? "Abrir dados da loja" : "Cadastrar loja"}
+              Abrir dados da loja
             </Link>
           )}
         </Dado>

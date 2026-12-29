@@ -36,4 +36,4 @@ export async function proxy(request: NextRequest) {
   return resposta;
 }
 
-export const config = { matcher: ["/painel/:path*", "/entrar"] };
+export const config = { matcher: ["/painel/:path*", "/master/:path*", "/entrar"] };

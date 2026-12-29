@@ -3,7 +3,6 @@ import { validarDadosLoja, type DigitadoLoja } from "@/lib/dados-loja";
 
 const certo: DigitadoLoja = {
   nome: " Lanchonete do João ",
-  slug: "lanchonete-do-joao",
   telefone: "(11) 91234-5678",
   ...{ cep: "01001-000", numero: " 10 ", rua: "", bairro: "" },
   aceitaEntrega: true,
@@ -23,13 +22,19 @@ describe("validarDadosLoja", () => {
       ok: true,
       dados: {
         nome: "Lanchonete do João",
-        slug: "lanchonete-do-joao",
         telefone: "(11) 91234-5678",
         aceita_entrega: true,
         pedido_minimo_centavos: 2000,
       },
       endereco,
     });
+  });
+
+  it("endereço do cardápio enviado junto é ignorado, certo ou errado", () => {
+    for (const slug of ["outro-endereco", "Com Espaço", 5]) {
+      const forjado = { ...certo, slug };
+      expect(validarDadosLoja(forjado)).toEqual(validarDadosLoja(certo));
+    }
   });
 
   it("telefone e endereço podem ficar vazios", () => {
@@ -39,8 +44,6 @@ describe("validarDadosLoja", () => {
   it.each<[string, Partial<DigitadoLoja>]>([
     ["nome", { nome: "   " }],
     ["nome", { nome: "a".repeat(81) }],
-    ["slug", { slug: "Com Espaço" }],
-    ["slug", { slug: "ab" }],
     ["telefone", { telefone: "1234" }],
     ["telefone", { telefone: "11 91234-5678 ramal" }],
     ["cep", { cep: "0100-000" }],
@@ -72,7 +75,6 @@ describe("validarDadosLoja", () => {
       ok: true,
       dados: {
         nome: "Lanchonete do João",
-        slug: "lanchonete-do-joao",
         telefone: "(11) 91234-5678",
         aceita_entrega: false,
       },

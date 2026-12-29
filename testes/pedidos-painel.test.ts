@@ -22,7 +22,11 @@ const { comandos, banco, exigirLoja, exigirUsuario } = vi.hoisted(() => ({
   exigirLoja: vi.fn(),
   exigirUsuario: vi.fn(),
 }));
-vi.mock("@/lib/acesso", () => ({ exigirLoja, exigirUsuario }));
+vi.mock("@/lib/acesso", () => ({
+  exigirLoja,
+  exigirUsuario,
+  lojaDoMaster: async () => undefined,
+}));
 vi.mock("@/lib/supabase/servidor", () => ({
   criarClienteServidor: async () => ({
     from(tabela: string) {

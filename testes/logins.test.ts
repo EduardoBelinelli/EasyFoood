@@ -196,25 +196,54 @@ describe("completar logins antigos", () => {
   });
 });
 
-describe("criar login de dono", () => {
-  it("cria confirmado, com o usuário e sem papel de funcionário", async () => {
-    const { texto } = await rodar("2", "Ana", "(21) 91234-5678", SENHA, SENHA, "");
+describe("criar login master", () => {
+  const ana = ["2", "Ana", "(21) 91234-5678"];
+
+  it("cria confirmado, com o usuário e o papel, e a lista mostra Master", async () => {
+    const { texto } = await rodar(...ana, SENHA, SENHA, "");
     expect(falso.logins[2]).toMatchObject({
       email: "",
       phone: "5521912345678",
       password: SENHA,
-      app_metadata: { usuario: "Ana" },
+      app_metadata: { usuario: "Ana", papel: "master" },
     });
     expect(falso.logins[2].phone_confirmed_at).toBeTruthy();
-    expect(falso.logins[2].app_metadata).not.toHaveProperty("papel");
-    expect(texto).toContain("3. Dono | sem loja | Ana | (21) 91234-5678 | completo");
+    expect(texto).toContain("2 - Criar login master");
+    expect(texto).toContain("3. Master | Ana | (21) 91234-5678 | completo");
+    expect(texto).not.toContain("Criar login de dono");
   });
 
-  it("senha curta ou diferente é pedida de novo", async () => {
+  it("só pode existir um: o segundo é recusado sem perguntar nada", async () => {
+    await rodar(...ana, SENHA, SENHA, "");
+    falso.pedidos.length = 0;
+    expect((await rodar("2", "")).texto).toContain("Já existe um login master.");
+    expect(gravacoes()).toEqual([]);
+    expect(falso.logins).toHaveLength(3);
+  });
+
+  it("outro terminal criou enquanto a senha era digitada: não cria outro", async () => {
+    const respostas = [...ana, SENHA, SENHA, ""];
+    const tela: string[] = [];
+    const responder = async () => {
+      if (respostas.length === 2) {
+        falso.logins.push({ ...falso.logins[0], id: idDe(9), app_metadata: { papel: "master" } });
+      }
+      return respostas.shift()!;
+    };
+    await programaDeLogins({
+      escrever: (texto) => tela.push(texto),
+      perguntar: responder,
+      perguntarSenha: responder,
+    });
+    expect(tela).toContain("Já existe um login master.");
+    expect(gravacoes()).toEqual([]);
+  });
+
+  it("senha com menos de 12 caracteres ou diferente é pedida de novo", async () => {
     const { texto } = await rodar(
-      ...["2", "Ana", "21912345678", "1234567", SENHA, "outra-senha", SENHA, SENHA, ""],
+      ...[...ana, "12345678901", SENHA, "outra-senha-longa", SENHA, SENHA, ""],
     );
-    expect(texto).toContain("A senha precisa ter pelo menos 8 caracteres.");
+    expect(texto).toContain("A senha precisa ter pelo menos 12 caracteres.");
     expect(texto).toContain("As duas senhas não são iguais.");
     expect(falso.logins[2].password).toBe(SENHA);
   });
@@ -225,11 +254,23 @@ describe("criar login de dono", () => {
     expect(texto).toContain("Este telefone já é de outro login.");
     expect(gravacoes()).toEqual([]);
   });
+
+  it("a opção 3 troca a senha dele, também com 12 caracteres", async () => {
+    await rodar(...ana, SENHA, SENHA, "");
+    const nova = "nova-senha-longa";
+    const { texto } = await rodar("3", "3", "12345678901", nova, nova, "");
+    expect(texto).toContain("A senha precisa ter pelo menos 12 caracteres.");
+    expect(falso.logins[2]).toMatchObject({
+      password: nova,
+      app_metadata: { papel: "master" },
+    });
+  });
 });
 
 describe("trocar senha", () => {
   it("troca só a do login escolhido", async () => {
-    await rodar("3", "2", SENHA, SENHA, "");
+    const { texto } = await rodar("3", "2", "1234567", SENHA, SENHA, "");
+    expect(texto).toContain("A senha precisa ter pelo menos 8 caracteres.");
     expect(falso.logins.map((l) => l.password)).toEqual(["abc123", SENHA]);
     expect(gravacoes().map((p) => p.corpo)).toEqual([{ password: SENHA }]);
   });

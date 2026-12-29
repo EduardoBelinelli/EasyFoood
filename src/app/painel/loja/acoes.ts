@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { buscarLojaDoDono, exigirDono, exigirUsuario, type Loja } from "@/lib/acesso";
+import { exigirDono, type Loja } from "@/lib/acesso";
 import { corValida, type Cor, type ImagemLoja } from "@/lib/aparencia";
 import {
   validarBairro,
@@ -60,17 +60,17 @@ const FALHA_BAIRRO: ResultadoBairro = { ok: false, erros: {}, geral: ERRO_SALVAR
  * CEP, buscado de novo aqui: o que a pessoa digitou só entra onde o CEP não traz nada.
  */
 async function conferirEndereco(
-  loja: Loja | null,
+  loja: Loja,
   digitado: Extract<ReturnType<typeof validarDadosLoja>, { ok: true }>["endereco"],
 ): Promise<
   | { ok: true; colunas: Partial<ColunasDoEndereco>; lugar?: LugarDoCep }
   | Extract<ResultadoSalvar, { ok: false }>
 > {
   // Sem CEP, só muda a loja que tinha um. O endereço de antes do CEP fica como está.
-  if (!digitado) return { ok: true, colunas: loja?.cep ? SEM_ENDERECO : {} };
+  if (!digitado) return { ok: true, colunas: loja.cep ? SEM_ENDERECO : {} };
   const { cep, numero, rua, bairro } = digitado;
   if (
-    cep === loja?.cep &&
+    cep === loja.cep &&
     numero === loja.endereco_numero &&
     rua === loja.endereco_rua &&
     bairro === loja.endereco_bairro
@@ -90,12 +90,10 @@ async function conferirEndereco(
   return { ok: true, colunas: montarEndereco(cep, numero, completo), lugar };
 }
 
-/** Cria a loja no primeiro acesso; depois, edita. */
 export async function salvarLoja(
   digitado: DigitadoLoja,
 ): Promise<ResultadoSalvar> {
-  const usuario = await exigirUsuario();
-  const loja = await buscarLojaDoDono();
+  const loja = await exigirDono();
   const validacao = validarDadosLoja(digitado);
   if (!validacao.ok) return validacao;
   const endereco = await conferirEndereco(loja, validacao.endereco);
@@ -103,30 +101,20 @@ export async function salvarLoja(
   const dados = { ...validacao.dados, ...endereco.colunas };
 
   const supabase = await criarClienteServidor();
-  const tabela = supabase.from("lojas");
   // O single() acusa erro se nenhuma linha foi gravada.
-  const { error } = await (loja
-    ? tabela.update(dados).eq("id", loja.id)
-    : tabela.insert({ ...dados, dono_id: usuario.id })
-  )
+  const { error } = await supabase
+    .from("lojas")
+    .update(dados)
+    .eq("id", loja.id)
     .select("id")
     .single();
 
   if (error) {
-    // 23505: valor repetido em coluna única.
-    if (error.code === "23505" && error.message.includes("lojas_slug_key")) {
-      return {
-        ok: false,
-        erros: { slug: "Esse endereço já está em uso. Escolha outro." },
-      };
-    }
     console.error("Falha ao salvar a loja:", error.code, error.message);
     return { ok: false, erros: {}, geral: ERRO_SALVAR };
   }
 
-  // Se o endereço mudou, vence o antigo e o novo.
-  if (loja) vencerCardapio(loja.slug);
-  vencerCardapio(dados.slug);
+  vencerCardapio(loja.slug);
   revalidatePath("/painel", "layout");
   return { ok: true, lugar: endereco.lugar };
 }

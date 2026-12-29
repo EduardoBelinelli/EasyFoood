@@ -4,6 +4,7 @@ Sistema para lanchonetes de bairro: o restaurante monta o cardápio e recebe ped
 
 Já está pronto:
 
+- **Usuário master:** é quem cuida do sistema. Em `/master`, ele cria a conta de cada lanchonete (a loja e o login do dono), muda o endereço do cardápio, troca a senha do dono e abre o painel de qualquer loja, para fazer tudo o que o dono faz.
 - **Painel do restaurante:** login, dados da loja, banner, logo e cor do cardápio, bairros de entrega com a taxa de cada um, pedido mínimo, entregadores, cupons de desconto, cadastro do cardápio, com fotos, adicionais e opções (como bacon, ponto da carne e tamanho, cada um com foto e descrição, se quiser), e pedidos pagos chegando ao vivo, com aviso sonoro. A entrega tem a etapa **Saiu para entrega**, o entregador escolhido fica gravado no pedido, e a corrida pode ser mandada a ele pelo WhatsApp. O **Dashboard** mostra os pedidos e o dinheiro de hoje, dos últimos 7 dias ou do mês, com as taxas de entrega separadas. O dono pode cadastrar **1 funcionário**, com login próprio, que cuida dos pedidos e do cardápio, mas não vê o Dashboard nem os dados da loja. O endereço da loja é informado pelo CEP. Em **Perfil**, cada um vê o próprio nome de usuário, o telefone e a loja que acessa.
 - **Tela do cliente:** cardápio em `/loja/{endereço da loja}`, com o visual de cada loja, busca de produtos, escolha de adicionais e opções, carrinho, entrega por bairro ou retirada, cupom de desconto, pedido e acompanhamento. Os cupons ativos aparecem em **Cupons**. O cliente compra sem conta ou cria uma em **Perfil**, com nome de usuário, telefone e senha. Na conta, ele diz como quer ser chamado, uma vez só, e guarda até 5 endereços favoritos, para não digitar de novo. Num endereço novo, o CEP preenche a rua e o bairro. Ele vê os pedidos em **Meus pedidos** e, com conta, pode pedir de novo. Sem conta, os pedidos ficam guardados no navegador por 12 horas. Na tela do pedido, dá para mandar o comprovante para o WhatsApp da loja.
 
@@ -32,7 +33,7 @@ Você precisa do [Node.js](https://nodejs.org) versão 22.18 ou mais nova e de u
 
 ### 2. Criar as tabelas
 
-Rode os dezenove arquivos da pasta `sql`, um de cada vez e nesta ordem. **Se você já tem logins com e-mail, não rode o `014` agora:** siga antes a seção [Se você já usava com e-mail](#se-você-já-usava-com-e-mail).
+Rode os vinte arquivos da pasta `sql`, um de cada vez e nesta ordem. **Se você já tem logins com e-mail, não rode o `014` agora:** siga antes a seção [Se você já usava com e-mail](#se-você-já-usava-com-e-mail).
 
 1. `sql/001_base.sql`: tabelas e segurança.
 2. `sql/002_fotos.sql`: lugar das imagens: fotos dos produtos e dos adicionais, banner e logo.
@@ -53,6 +54,7 @@ Rode os dezenove arquivos da pasta `sql`, um de cada vez e nesta ordem. **Se voc
 17. `sql/017_cupons.sql`: cupons de desconto.
 18. `sql/018_quem_usa_cupom.sql`: quem pode usar cada cupom e a página Cupons do cliente.
 19. `sql/019_endereco_da_loja.sql`: CEP e partes do endereço da loja.
+20. `sql/020_usuario_master.sql`: usuário master, que cria as contas e abre o painel de uma loja.
 
 Para cada um:
 
@@ -62,7 +64,7 @@ Para cada um:
 
 Pode rodar de novo se precisar: eles não apagam dados. As exceções são o `007`, que apaga de vez os e-mails dos clientes guardados em pedidos antigos, e o `014`, que apaga de vez os e-mails dos logins do painel. O `014` só apaga se todos os logins já tiverem usuário, telefone e senha.
 
-> **Atenção:** se rodar o `001` de novo, rode o `005`, o `006`, o `007` e o `019` depois. Se rodar o `003` de novo, rode o `005` e o `007` depois. Se rodar o `004` de novo, rode o `005`, o `007` e o `009` depois, nessa ordem. Se rodar o `005` de novo, rode o `007` depois. Se rodar de novo o `001`, o `002`, o `004`, o `008` ou o `010`, rode o `011` depois de todos eles. Sempre que rodar o `011`, rode o `013` em seguida. Se rodar o `001` ou o `007` de novo, rode o `015` depois. Se rodar de novo o `001`, o `003`, o `004`, o `005`, o `007`, o `010`, o `011` ou o `015`, rode o `017` depois de todos eles. Sempre que rodar o `017`, rode o `018` em seguida. Sem isso, o sistema deixa de funcionar direito.
+> **Atenção:** se rodar o `001` de novo, rode o `005`, o `006`, o `007` e o `019` depois. Se rodar o `003` de novo, rode o `005` e o `007` depois. Se rodar o `004` de novo, rode o `005`, o `007` e o `009` depois, nessa ordem. Se rodar o `005` de novo, rode o `007` depois. Se rodar de novo o `001`, o `002`, o `004`, o `008` ou o `010`, rode o `011` depois de todos eles. Sempre que rodar o `011`, rode o `013` em seguida. Se rodar o `001` ou o `007` de novo, rode o `015` depois. Se rodar de novo o `001`, o `003`, o `004`, o `005`, o `007`, o `010`, o `011` ou o `015`, rode o `017` depois de todos eles. Sempre que rodar o `017`, rode o `018` em seguida. Se rodar de novo o `001`, o `002`, o `004`, o `005`, o `006`, o `008`, o `010`, o `011`, o `017` ou o `019`, rode o `020` por último, depois de todos os outros. Sem isso, o sistema deixa de funcionar direito.
 
 Se você já usava o sistema, rode só os arquivos que ainda não rodou, **antes** de abrir a versão nova. Depois do `005`, cadastre os bairros em **Loja**: a entrega fica desligada até existir pelo menos um.
 
@@ -95,20 +97,18 @@ O login do painel usa nome de usuário, telefone e senha.
 
 O `.env.local` fica só no seu computador: o Git já está avisado para ignorá-lo.
 
-### 6. Criar o login da lanchonete
+### 6. Criar o login master
 
-Abra o terminal nesta pasta e rode:
+O login master é o seu, de quem cuida do sistema. Só existe um, e ele é criado uma vez só. Abra o terminal nesta pasta e rode:
 
 ```bash
 npm install
 npm run logins
 ```
 
-Escolha a opção **2 - Criar login de dono** e responda às perguntas. A senha não aparece enquanto é digitada.
+Escolha a opção **2 - Criar login master** e responda às perguntas. A senha precisa ter pelo menos 12 caracteres e não aparece enquanto é digitada. Não use o **Add user** do Supabase: ele pede e-mail e não grava o nome de usuário.
 
-Faça isso para cada lanchonete. Cada login tem uma loja só, e um telefone serve para um login só. Não use o **Add user** do Supabase: ele pede e-mail e não grava o nome de usuário. O funcionário não é cadastrado aqui: quem cadastra é o dono, no painel, em **Loja**.
-
-O mesmo programa troca a senha de um login, na opção **3**.
+O mesmo programa troca a senha de um login, na opção **3**, inclusive a do master.
 
 ### 7. Ligar
 
@@ -118,9 +118,23 @@ No terminal, rode:
 npm run dev
 ```
 
-Abra <http://localhost:3000>, clique em **Entrar no painel** e use o login do passo 6. No primeiro acesso, o sistema pede os dados da loja.
+Abra <http://localhost:3000>, clique em **Entrar no painel** e use o login do passo 6. Ele abre a página **Lojas**, em `/master`.
 
 Para desligar, aperte `Ctrl + C` no terminal.
+
+### 8. Criar a conta de cada lanchonete
+
+1. Em **Lojas**, toque em **Criar conta**.
+2. Preencha o nome da lanchonete, o endereço do cardápio e o nome de usuário, o telefone e a senha do dono.
+3. Passe o nome de usuário, o telefone e a senha ao dono. Ele entra em **Entrar no painel** e cai direto no painel, já com a loja.
+
+A loja nasce fechada, sem entrega e sem produtos. O telefone, o endereço e o resto são preenchidos em **Loja**, no painel. O endereço do cardápio só muda em **Lojas**, no botão **Mudar endereço**, e o link antigo para de funcionar. Cada login tem uma loja só, e um telefone serve para um login só. O funcionário não é cadastrado aqui: quem cadastra é o dono, no painel, em **Loja**.
+
+Um login de dono sem loja aparece no fim da página, em **Logins sem loja**, com o botão **Criar loja**.
+
+### Abrir o painel de uma loja
+
+Em **Lojas**, toque em **Abrir painel**. O painel é o mesmo do dono, com o nome da loja aberta e o aviso **Acesso master** no topo. Para ir a outra loja, toque em **Trocar de loja**. Fica uma loja aberta por vez em cada aparelho: se você trocar em uma aba, as outras abas do painel recarregam na loja nova, e o que estava digitado nelas e não foi salvo se perde.
 
 **O `npm run dev` é mais lento**, porque monta cada tela na primeira vez que ela abre. Para sentir a velocidade real, rode estes dois, um depois do outro:
 
@@ -156,7 +170,7 @@ Quem já está com o painel aberto continua dentro.
 | Comando | O que faz |
 | --- | --- |
 | `npm run dev` | Liga o sistema no computador |
-| `npm run logins` | Lista os logins do painel, completa os antigos, cria login de dono e troca senha |
+| `npm run logins` | Lista os logins do painel, completa os antigos, cria o login master e troca senha |
 | `npm run lint` | Confere o estilo do código |
 | `npm run typecheck` | Confere os tipos |
 | `npm test` | Roda os testes, sem acessar o Supabase |

@@ -13,8 +13,6 @@ const { estado, gravacoes, buscarCep } = vi.hoisted(() => ({
 }));
 vi.mock("@/lib/buscar-cep", () => ({ buscarCep }));
 vi.mock("@/lib/acesso", () => ({
-  exigirUsuario: async () => ({ id: "u1" }),
-  buscarLojaDoDono: async () => estado.loja,
   exigirDono: async () => estado.loja,
 }));
 vi.mock("@/lib/supabase/servidor", () => {
@@ -23,7 +21,7 @@ vi.mock("@/lib/supabase/servidor", () => {
     const fim = { eq: () => fim, select: () => fim, single: async () => ({ error: null }) };
     return fim;
   };
-  return { criarClienteServidor: async () => ({ from: () => ({ update: gravar, insert: gravar }) }) };
+  return { criarClienteServidor: async () => ({ from: () => ({ update: gravar }) }) };
 });
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("next/navigation", () => ({ unstable_rethrow: () => {} }));
@@ -40,7 +38,7 @@ const antiga: Loja = { ...semEndereco, endereco: "Rua Velha, 5" };
 const comCep: Loja = { ...base, ...montarEndereco("01001000", "100", LUGAR) };
 
 const digitado = (mudanca: Partial<DigitadoLoja> = {}): DigitadoLoja => ({
-  ...{ nome: "X-Tudo", slug: "x-tudo", telefone: "", aceitaEntrega: false, pedidoMinimo: "" },
+  ...{ nome: "X-Tudo", telefone: "", aceitaEntrega: false, pedidoMinimo: "" },
   ...{ cep: "01001-000", numero: "100", rua: "Av. Central", bairro: "Centro" },
   ...mudanca,
 });
@@ -54,7 +52,6 @@ beforeEach(() => {
 
 describe("salvar o endereço da loja", () => {
   it.each([
-    ["na loja nova", null],
     ["na loja sem endereço", semEndereco],
     ["no lugar do endereço antigo", antiga],
   ])("com CEP, %s: grava o texto e as partes", async (_nome, loja) => {
@@ -79,6 +76,14 @@ describe("salvar o endereço da loja", () => {
     await salvarLoja(forjado);
     expect(gravacoes[0].endereco).toBe(TEXTO);
     expect(JSON.stringify(gravacoes)).not.toMatch(/Fals|XX/);
+  });
+
+  it("endereço do cardápio forjado: salva o resto, e ele não chega ao banco", async () => {
+    const forjado = { ...digitado({ nome: "Novo nome" }), slug: "roubado", dono_id: "u2" };
+    expect((await salvarLoja(forjado)).ok).toBe(true);
+    expect(gravacoes[0]).toMatchObject({ nome: "Novo nome" });
+    expect(gravacoes[0]).not.toHaveProperty("slug");
+    expect(gravacoes[0]).not.toHaveProperty("dono_id");
   });
 
   it.each([
@@ -141,7 +146,7 @@ describe("salvar o endereço da loja", () => {
 });
 
 describe("formulário da loja", () => {
-  const abrir = (loja: Loja | null) =>
+  const abrir = (loja: Loja) =>
     renderToStaticMarkup(createElement(FormularioLoja, { loja }));
   const campo = (html: string, rotulo: string) =>
     html.match(new RegExp(`>${rotulo}</label><input([^>]*)>`))?.[1];
@@ -164,8 +169,15 @@ describe("formulário da loja", () => {
     }
   });
 
-  it("loja nova: só o CEP, sem o aviso", () => {
-    const html = abrir(null);
+  it("o endereço do cardápio é um link, e não um campo", () => {
+    const html = abrir(semEndereco);
+    expect(html).toMatch(/<a href="\/loja\/x-tudo" target="_blank"[^>]*>\/loja\/x-tudo<\/a>/);
+    expect(campo(html, "Endereço do cardápio")).toBeUndefined();
+    expect(html).not.toContain('value="x-tudo"');
+  });
+
+  it("loja sem endereço: só o CEP, sem o aviso", () => {
+    const html = abrir(semEndereco);
     expect(campo(html, "CEP")).toBeDefined();
     expect(html).not.toContain("Informe o CEP");
     expect(campo(html, "Número")).toBeUndefined();

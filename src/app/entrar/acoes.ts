@@ -1,6 +1,7 @@
 "use server";
 
 import { redirect } from "next/navigation";
+import { ehMaster } from "@/lib/acesso";
 import { mesmoUsuario, validarLogin, type DigitadoLogin } from "@/lib/login-cliente";
 import { criarClienteSemCookie, criarClienteServidor } from "@/lib/supabase/servidor";
 import { telefoneParaSupabase } from "@/lib/telefone";
@@ -43,5 +44,5 @@ export async function entrar(digitado: DigitadoLogin): Promise<{ erro: string }>
     await encerrar(semCookie);
     return { erro: ERRO_ENTRAR };
   }
-  redirect("/painel");
+  redirect(ehMaster(data.user) ? "/master" : "/painel");
 }

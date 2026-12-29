@@ -40,7 +40,8 @@ vi.mock("@/lib/acesso", () => {
     endereco: "Av. Central, 1",
     telefone: "segredo",
   });
-  return { exigirLoja, exigirDono: exigirLoja, exigirUsuario: exigirLoja };
+  const lojaDoMaster = async () => undefined;
+  return { exigirLoja, exigirDono: exigirLoja, exigirUsuario: exigirLoja, lojaDoMaster };
 });
 vi.mock("@/lib/supabase/servidor", () => ({
   criarClienteServidor: async () => ({

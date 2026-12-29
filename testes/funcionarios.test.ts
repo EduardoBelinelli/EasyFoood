@@ -87,6 +87,7 @@ const loja = {
   slug: "x-tudo",
   telefone: "",
   endereco: "",
+  ...{ cep: "", endereco_rua: "", endereco_numero: "", endereco_bairro: "" },
   aberta: true,
   aceita_entrega: false,
   pedido_minimo_centavos: 0,
@@ -206,10 +207,9 @@ describe("funcionário", () => {
 describe("funcionário sem loja", () => {
   beforeEach(() => entrarComo("funcionario", false));
 
-  it("vê o aviso e Sair, e nunca o formulário de criar loja", async () => {
+  it("vê o aviso e Sair, e nunca um formulário", async () => {
     const html = renderToStaticMarkup(await PaginaLoja());
     expect(html).toContain("Seu acesso foi encerrado. Fale com o dono da lanchonete.");
-    expect(html).not.toContain("Crie sua loja");
     expect(html).not.toContain("<form");
     const moldura = await pagina.layout();
     expect(moldura).toContain("Sair");
@@ -269,11 +269,22 @@ describe("dono", () => {
     expect(html).not.toContain("Adicionar funcionário");
   });
 
-  it("sem loja ainda, vê Crie sua loja e não vê a seção", async () => {
+  it("sem loja ainda, vê o aviso, sem formulário, e não cria uma", async () => {
     entrarComo("dono", false);
     const html = renderToStaticMarkup(await PaginaLoja());
-    expect(html).toContain("Crie sua loja");
-    expect(html).not.toContain("Funcionários");
+    expect(html).toContain(
+      "Sua loja ainda não foi criada. Fale com quem criou o seu acesso.",
+    );
+    expect(html).not.toMatch(/<form|Funcionários/);
+    const dados = { nome: "Minha", slug: "minha", telefone: "", endereco: "" };
+    await expect(acoesLoja.salvarLoja(dados as never)).rejects.toThrow(
+      "IR PARA /painel/loja",
+    );
+    expect(gravacoes()).toEqual([]);
+  });
+
+  it("não vê nada do master no topo", async () => {
+    expect(await pagina.layout()).not.toMatch(/Acesso master|Trocar de loja/);
   });
 });
 

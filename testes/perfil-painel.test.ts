@@ -84,11 +84,11 @@ it("funcionário: os dados dele e só o nome da loja", async () => {
   expect(botoes).toEqual([]);
 });
 
-it("dono sem loja: o aviso e o botão de cadastrar", async () => {
+it("dono sem loja: o aviso, sem botão", async () => {
   resposta.data = null;
   const { dados, botoes } = await abrir();
   expect(dados).toMatchObject({ Acesso: "Dono", Loja: "Nenhuma loja cadastrada" });
-  expect(botoes).toEqual(["Cadastrar loja /painel/loja"]);
+  expect(botoes).toEqual([]);
 });
 
 it("funcionário sem acesso: o mesmo aviso da página Loja, sem mais nada", async () => {

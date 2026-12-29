@@ -42,7 +42,7 @@ export function FormularioEntrar() {
         const resposta = await entrar(digitado);
         recusar({}, resposta.erro);
       } catch (falha) {
-        unstable_rethrow(falha); // deixa passar a ida para /painel
+        unstable_rethrow(falha); // deixa passar a ida para /painel ou /master
         recusar({}, ERRO_ENTRAR);
       }
     });

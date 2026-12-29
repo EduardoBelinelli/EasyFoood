@@ -228,9 +228,10 @@ describe("ações do painel", () => {
     expect(vencidas()).toEqual(["cardapio:x-tudo"]);
   });
 
-  it("mudou o endereço do cardápio: vence o antigo e o novo", async () => {
-    expect(await loja.salvarLoja({ ...dadosLoja, slug: "x-novo" })).toEqual({ ok: true });
-    expect(vencidas()).toEqual(["cardapio:x-tudo", "cardapio:x-novo"]);
+  it("endereço do cardápio forjado na página Loja: vence só o da loja", async () => {
+    const forjado = { ...dadosLoja, slug: "x-novo" };
+    expect(await loja.salvarLoja(forjado)).toEqual({ ok: true });
+    expect(vencidas()).toEqual(["cardapio:x-tudo"]);
   });
 
   it("entregador não aparece para o cliente: não vence", async () => {

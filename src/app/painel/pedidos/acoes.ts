@@ -1,6 +1,6 @@
 "use server";
 
-import { exigirLoja, exigirUsuario } from "@/lib/acesso";
+import { exigirLoja, exigirUsuario, lojaDoMaster } from "@/lib/acesso";
 import { idValido } from "@/lib/cardapio";
 import { buscarEntregadores } from "@/lib/dados-entregadores";
 import type { Entregador } from "@/lib/entregadores";
@@ -114,7 +114,7 @@ export async function escolherEntregador(
 export type ParaChamar = {
   loja: { nome: string; endereco: string };
   entregadores: Entregador[];
-  /** Só o dono cadastra entregador. */
+  /** O funcionário não cadastra entregador. */
   podeCadastrar: boolean;
 };
 
@@ -123,15 +123,16 @@ export async function buscarParaChamar(): Promise<
   { ok: true; dados: ParaChamar } | { ok: false; erro: string }
 > {
   await exigirUsuario();
+  const lojaId = await lojaDoMaster();
   const [{ nome, endereco, papel }, entregadores] = await Promise.all([
     exigirLoja(),
-    buscarEntregadores().catch((falha) => {
+    buscarEntregadores(lojaId).catch((falha) => {
       console.error(falha);
       return null;
     }),
   ]);
   if (!entregadores) return { ok: false, erro: ERRO_ENTREGADORES };
-  const podeCadastrar = papel === "dono";
+  const podeCadastrar = papel !== "funcionario";
   return {
     ok: true,
     dados: { loja: { nome, endereco }, entregadores, podeCadastrar },

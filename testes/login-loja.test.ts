@@ -56,6 +56,12 @@ describe("entrar no painel", () => {
     expect(login?.corpo).toMatchObject({ phone: "5511912345678", password: "abc123" });
   });
 
+  it("o master entra pela mesma tela e vai para /master", async () => {
+    falso.logins[0].app_metadata = { usuario: "João", papel: "master" };
+    await expect(entrar(certo)).rejects.toThrow("IR PARA /master");
+    expect(falso.sessoes.size).toBe(1);
+  });
+
   it("o usuário vale sem acento e com maiúsculas trocadas", async () => {
     await expect(entrar({ ...certo, usuario: " JOAO " })).rejects.toThrow("IR PARA /painel");
   });

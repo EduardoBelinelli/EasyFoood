@@ -17,13 +17,12 @@ import {
   type ErrosLoja,
 } from "@/lib/dados-loja";
 import { centavosParaTexto, textoParaCentavos } from "@/lib/dinheiro";
-import { nomeParaSlug, TAMANHO_MAXIMO_SLUG } from "@/lib/slug";
 import { salvarLoja } from "./acoes";
 import { ERRO_CEP, ERRO_CEP_NAO_EXISTE, ERRO_SALVAR } from "./mensagens";
 
 /** Como o endereço está gravado. Null se a loja não tem CEP. */
-const lugarSalvo = (loja: Loja | null): LugarDoCep | null =>
-  loja?.cep
+const lugarSalvo = (loja: Loja): LugarDoCep | null =>
+  loja.cep
     ? {
         rua: loja.endereco_rua,
         bairro: loja.endereco_bairro,
@@ -32,22 +31,19 @@ const lugarSalvo = (loja: Loja | null): LugarDoCep | null =>
       }
     : null;
 
-export function FormularioLoja({ loja }: { loja: Loja | null }) {
+export function FormularioLoja({ loja }: { loja: Loja }) {
   const [digitado, setDigitado] = useState<DigitadoLoja>({
-    nome: loja?.nome ?? "",
-    slug: loja?.slug ?? "",
-    telefone: loja?.telefone ?? "",
-    cep: mascararCep(loja?.cep ?? ""),
-    numero: loja?.endereco_numero ?? "",
-    rua: loja?.endereco_rua ?? "",
-    bairro: loja?.endereco_bairro ?? "",
-    aceitaEntrega: loja?.aceita_entrega ?? false,
-    pedidoMinimo: loja?.pedido_minimo_centavos
+    nome: loja.nome,
+    telefone: loja.telefone,
+    cep: mascararCep(loja.cep),
+    numero: loja.endereco_numero,
+    rua: loja.endereco_rua,
+    bairro: loja.endereco_bairro,
+    aceitaEntrega: loja.aceita_entrega,
+    pedidoMinimo: loja.pedido_minimo_centavos
       ? centavosParaTexto(loja.pedido_minimo_centavos)
       : "",
   });
-  // Enquanto a pessoa não mexer no endereço do cardápio, ele acompanha o nome.
-  const [slugManual, setSlugManual] = useState(false);
   // Null até o CEP ser encontrado. O que ele trouxe não pode ser digitado por cima.
   const [lugar, setLugar] = useState(() => lugarSalvo(loja));
   const [buscando, setBuscando] = useState(false);
@@ -60,11 +56,6 @@ export function FormularioLoja({ loja }: { loja: Loja | null }) {
   function mudar(parte: Partial<DigitadoLoja>) {
     setDigitado((antes) => ({ ...antes, ...parte }));
     setSalvou(false);
-  }
-
-  function mudarNome(nome: string) {
-    const sugerir = !loja && !slugManual;
-    mudar(sugerir ? { nome, slug: nomeParaSlug(nome) } : { nome });
   }
 
   function mostrar(achado: LugarDoCep) {
@@ -84,7 +75,7 @@ export function FormularioLoja({ loja }: { loja: Loja | null }) {
     const esta = ++pergunta.current;
     const completo = cepCompleto(cep);
     // De volta ao CEP gravado, volta também o que a pessoa tinha digitado com ele.
-    const salvo = cep === mascararCep(loja?.cep ?? "") ? lugarSalvo(loja) : null;
+    const salvo = cep === mascararCep(loja.cep) ? lugarSalvo(loja) : null;
     mudar({ cep, rua: salvo?.rua ?? "", bairro: salvo?.bairro ?? "" });
     setLugar(null);
     setErros((antes) => ({ ...antes, cep: undefined }));
@@ -139,28 +130,18 @@ export function FormularioLoja({ loja }: { loja: Loja | null }) {
           erro={erros.nome}
           autoComplete="organization"
           value={digitado.nome}
-          onChange={(e) => mudarNome(e.target.value)}
+          onChange={(e) => mudar({ nome: e.target.value })}
         />
-        <Campo
-          rotulo="Endereço do cardápio"
-          erro={erros.slug}
-          ajuda={`/loja/${digitado.slug}`}
-          aviso={
-            loja && digitado.slug !== loja.slug
-              ? "O link antigo para de funcionar."
-              : undefined
-          }
-          autoCapitalize="none"
-          autoComplete="off"
-          spellCheck={false}
-          maxLength={TAMANHO_MAXIMO_SLUG}
-          value={digitado.slug}
-          onChange={(e) => {
-            // Apagou tudo: volta a acompanhar o nome.
-            setSlugManual(e.target.value !== "");
-            mudar({ slug: e.target.value.toLowerCase() });
-          }}
-        />
+        <div className="wrap-anywhere">
+          <p className="font-medium">Endereço do cardápio</p>
+          <a
+            href={`/loja/${loja.slug}`}
+            target="_blank"
+            className="inline-flex min-h-11 items-center underline"
+          >
+            /loja/{loja.slug}
+          </a>
+        </div>
         <Campo
           rotulo="Telefone"
           erro={erros.telefone}
@@ -170,7 +151,7 @@ export function FormularioLoja({ loja }: { loja: Loja | null }) {
           value={digitado.telefone}
           onChange={(e) => mudar({ telefone: e.target.value })}
         />
-        {loja?.endereco && !loja.cep && (
+        {loja.endereco && !loja.cep && (
           <div className="wrap-anywhere">
             <p className="font-medium">Endereço atual</p>
             <p>{loja.endereco}</p>
@@ -272,10 +253,9 @@ type PropsCampo = InputHTMLAttributes<HTMLInputElement> & {
   rotulo: string;
   erro?: string;
   ajuda?: string;
-  aviso?: string;
 };
 
-function Campo({ rotulo, erro, ajuda, aviso, ...resto }: PropsCampo) {
+function Campo({ rotulo, erro, ajuda, ...resto }: PropsCampo) {
   const id = useId();
   return (
     <div className="flex min-w-0 flex-col gap-1">
@@ -291,7 +271,6 @@ function Campo({ rotulo, erro, ajuda, aviso, ...resto }: PropsCampo) {
       />
       <div id={`${id}-notas`} className="text-sm wrap-anywhere">
         {ajuda && <p className="text-stone-600">{ajuda}</p>}
-        {aviso && <p className="font-medium text-amber-800">{aviso}</p>}
         {erro && <p className="text-red-700">{erro}</p>}
       </div>
     </div>

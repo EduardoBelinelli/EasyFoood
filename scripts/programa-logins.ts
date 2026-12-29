@@ -22,7 +22,8 @@ type Linha = { loja_id: string; usuario_id: string; nome: string; telefone: stri
 
 type Login = {
   id: string;
-  funcionario: boolean;
+  /** Vazio no dono. */
+  papel: "master" | "funcionario" | null;
   loja: string | null;
   email: string | null;
   usuario: string | null;
@@ -32,6 +33,8 @@ type Login = {
   linha: Linha | null;
 };
 
+const JA_EXISTE_MASTER = "Já existe um login master.";
+const SENHA_DO_MASTER = 12; // caracteres, no mínimo
 const TELEFONE_EM_USO = "Este telefone já é de outro login.";
 
 /** Encerra o programa com um aviso. Nunca recebe o que a pessoa digitou. */
@@ -96,10 +99,10 @@ async function buscarLogins(supabase: Supabase): Promise<Login[]> {
     const loja = lojas.data?.find((l) =>
       linha ? l.id === linha.loja_id : l.dono_id === usuario.id,
     );
-    const gravado: unknown = usuario.app_metadata.usuario;
+    const { usuario: gravado, papel }: Record<string, unknown> = usuario.app_metadata;
     return {
       id: usuario.id,
-      funcionario: usuario.app_metadata.papel === "funcionario",
+      papel: papel === "master" || papel === "funcionario" ? papel : null,
       loja: loja?.nome ?? null,
       email: usuario.email || null,
       usuario: typeof gravado === "string" && gravado.trim() ? gravado : null,
@@ -124,8 +127,8 @@ function oQueFalta({ usuario, telefone, confirmado, linha }: Login): string[] {
 function descrever(login: Login): string {
   const falta = oQueFalta(login);
   return [
-    login.funcionario ? "Funcionário" : "Dono",
-    login.loja ?? "sem loja",
+    login.papel === "master" ? "Master" : login.papel ? "Funcionário" : "Dono",
+    login.loja ?? (login.papel !== "master" && "sem loja"),
     login.usuario,
     login.telefone && mostrarTelefone(login.telefone),
     login.email && `e-mail antigo: ${login.email}`,
@@ -148,12 +151,12 @@ async function perguntarDados(t: Terminal): Promise<Dados | null> {
   }
 }
 
-async function perguntarSenhaNova(t: Terminal): Promise<string | null> {
+async function perguntarSenhaNova(t: Terminal, minimo?: number): Promise<string | null> {
   t.escrever("A senha não aparece enquanto você digita.");
   for (;;) {
     const senha = await t.perguntarSenha("Senha: ");
     if (!senha) return null;
-    const erro = erroDaSenha(senha);
+    const erro = erroDaSenha(senha, minimo);
     if (erro) t.escrever(erro);
     else if ((await t.perguntarSenha("Repita a senha: ")) === senha) return senha;
     else t.escrever("As duas senhas não são iguais. Tente de novo.");
@@ -207,7 +210,7 @@ async function completarUm(t: Terminal, supabase: Supabase, login: Login) {
       phone_confirm: true, // sem isso, o Supabase tentaria mandar um SMS
       // O Supabase junta com o que já existe. O papel vai junto só por garantia.
       app_metadata: {
-        ...(login.funcionario && { papel: "funcionario" }),
+        ...(login.papel && { papel: login.papel }),
         usuario: dados.usuario,
       },
     });
@@ -241,19 +244,24 @@ async function completar(t: Terminal, supabase: Supabase, logins: Login[]) {
   for (const login of incompletos) await completarUm(t, supabase, login);
 }
 
-async function criarDono(t: Terminal, supabase: Supabase) {
+const temMaster = (logins: Login[]) => logins.some(({ papel }) => papel === "master");
+
+async function criarMaster(t: Terminal, supabase: Supabase, logins: Login[]) {
+  if (temMaster(logins)) return t.escrever(JA_EXISTE_MASTER);
   t.escrever("Para desistir, aperte Enter sem escrever nada.");
   const dados = await perguntarDados(t);
   if (!dados) return t.escrever("Nenhum login foi criado.");
   if (await telefoneEmUso(supabase, dados.telefone)) return t.escrever(TELEFONE_EM_USO);
-  const senha = await perguntarSenhaNova(t);
+  const senha = await perguntarSenhaNova(t, SENHA_DO_MASTER);
   if (!senha) return t.escrever("Nenhum login foi criado.");
+  // De novo: outro terminal pode ter criado enquanto isso.
+  if (temMaster(await buscarLogins(supabase))) return t.escrever(JA_EXISTE_MASTER);
 
   const { error } = await supabase.auth.admin.createUser({
     phone: telefoneParaSupabase(dados.telefone),
     password: senha,
     phone_confirm: true,
-    app_metadata: { usuario: dados.usuario },
+    app_metadata: { papel: "master", usuario: dados.usuario },
   });
   if (error) {
     return avisarFalha(
@@ -262,7 +270,7 @@ async function criarDono(t: Terminal, supabase: Supabase) {
       "Não consegui confirmar a criação. Veja na lista abaixo se o login apareceu antes de tentar de novo.",
     );
   }
-  t.escrever("Login criado. No primeiro acesso, o sistema pede os dados da loja.");
+  t.escrever("Login master criado. Entre pela mesma tela do painel: ela leva à página Lojas.");
 }
 
 async function trocarSenha(t: Terminal, supabase: Supabase, logins: Login[]) {
@@ -270,7 +278,8 @@ async function trocarSenha(t: Terminal, supabase: Supabase, logins: Login[]) {
   const login = /^\d+$/.test(numero) ? logins[Number(numero) - 1] : undefined;
   if (!login) return t.escrever("Este número não está na lista. Nada mudou.");
   t.escrever(descrever(login));
-  const senha = await perguntarSenhaNova(t);
+  const minimo = login.papel === "master" ? SENHA_DO_MASTER : undefined;
+  const senha = await perguntarSenhaNova(t, minimo);
   if (!senha) return t.escrever("A senha não mudou.");
 
   const { error } = await supabase.auth.admin.updateUserById(login.id, {
@@ -294,12 +303,12 @@ export async function programaDeLogins(t: Terminal): Promise<number> {
       if (!logins.length) t.escrever("Nenhum login ainda.");
       logins.forEach((login, i) => t.escrever(`${i + 1}. ${descrever(login)}`));
       t.escrever("\n1 - Completar logins antigos");
-      t.escrever("2 - Criar login de dono");
+      t.escrever("2 - Criar login master");
       t.escrever("3 - Trocar senha de um login");
       const opcao = (await t.perguntar("Escolha uma opção, ou Enter para sair: ")).trim();
       if (!opcao) return 0;
       if (opcao === "1") await completar(t, supabase, logins);
-      else if (opcao === "2") await criarDono(t, supabase);
+      else if (opcao === "2") await criarMaster(t, supabase, logins);
       else if (opcao === "3") await trocarSenha(t, supabase, logins);
       else t.escrever("Escolha 1, 2 ou 3.");
     }

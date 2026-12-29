@@ -5,7 +5,6 @@ import { slugValido } from "./slug";
 /** O que foi digitado no formulário, ainda sem conferir. */
 export type DigitadoLoja = {
   nome: string;
-  slug: string;
   telefone: string;
   cep: string;
   numero: string;
@@ -21,7 +20,6 @@ export type ErrosLoja = Partial<Record<keyof DigitadoLoja, string>>;
 /** Pronto para gravar, com os nomes das colunas do banco. */
 type DadosLoja = {
   nome: string;
-  slug: string;
   telefone: string;
   aceita_entrega: boolean;
   /** Sem entrega, não vem: o mínimo que já estava gravado continua. */
@@ -36,7 +34,21 @@ type ResultadoValidacao =
   | { ok: true; dados: DadosLoja; endereco: EnderecoDigitado | null }
   | { ok: false; erros: ErrosLoja };
 
-/** Recebe Partial e confere os tipos porque a ação do servidor pode ser chamada por fora da tela. */
+/** Devolvem a mensagem de erro, ou undefined se serve. Já recebem sem espaço nas pontas. */
+export function erroDoNome(nome: string): string | undefined {
+  if (!nome) return "Escreva o nome da lanchonete.";
+  if (nome.length > 80) return "Use no máximo 80 letras.";
+}
+export function erroDoSlug(slug: string): string | undefined {
+  if (!slugValido(slug)) {
+    return "Use de 3 a 40 caracteres: letras minúsculas sem acento, números e hífen.";
+  }
+}
+
+/**
+ * Recebe Partial e confere os tipos porque a ação do servidor pode ser chamada por fora da
+ * tela. Um endereço do cardápio que venha junto é ignorado: quem o define é o master.
+ */
 export function validarDadosLoja(
   digitado: Partial<DigitadoLoja> | null | undefined,
 ): ResultadoValidacao {
@@ -44,7 +56,6 @@ export function validarDadosLoja(
     typeof valor === "string" ? valor.trim() : "";
 
   const nome = texto(digitado?.nome);
-  const slug = texto(digitado?.slug);
   const telefone = texto(digitado?.telefone);
   const cep = texto(digitado?.cep);
   const numero = texto(digitado?.numero);
@@ -53,13 +64,8 @@ export function validarDadosLoja(
   const aceitaEntrega = digitado?.aceitaEntrega === true;
   const erros: ErrosLoja = {};
 
-  if (!nome) erros.nome = "Escreva o nome da lanchonete.";
-  else if (nome.length > 80) erros.nome = "Use no máximo 80 letras.";
-
-  if (!slugValido(slug)) {
-    erros.slug =
-      "Use de 3 a 40 caracteres: letras minúsculas sem acento, números e hífen.";
-  }
+  const erroNome = erroDoNome(nome);
+  if (erroNome) erros.nome = erroNome;
 
   if (telefone) {
     const numeros = telefone.replace(/\D/g, "").length;
@@ -93,7 +99,6 @@ export function validarDadosLoja(
     ok: true,
     dados: {
       nome,
-      slug,
       telefone,
       aceita_entrega: aceitaEntrega,
       ...(aceitaEntrega && { pedido_minimo_centavos: centavos }),

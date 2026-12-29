@@ -18,22 +18,27 @@ export default async function PaginaLoja() {
   if (!configSupabase()) return null; // o layout mostra o aviso
   if (await acessoEncerrado()) return <AcessoEncerrado />;
   const loja = await buscarLojaDoDono(); // também exige o login
+  if (!loja) {
+    return (
+      <h1 className="cartao text-lg font-semibold">
+        Sua loja ainda não foi criada. Fale com quem criou o seu acesso.
+      </h1>
+    );
+  }
   const [bairros, entregadores, funcionario] = await Promise.all([
-    loja?.aceita_entrega ? buscarBairros(loja.id) : null,
-    loja?.aceita_entrega ? buscarEntregadores(loja.id) : null,
-    loja && buscarFuncionario(loja.id),
+    loja.aceita_entrega ? buscarBairros(loja.id) : null,
+    loja.aceita_entrega ? buscarEntregadores(loja.id) : null,
+    buscarFuncionario(loja.id),
   ]);
 
   return (
     <>
-      <h1 className="mb-6 text-2xl font-bold">
-        {loja ? "Dados da loja" : "Crie sua loja"}
-      </h1>
+      <h1 className="mb-6 text-2xl font-bold">Dados da loja</h1>
       <FormularioLoja loja={loja} />
-      {loja && <Aparencia loja={loja} />}
+      <Aparencia loja={loja} />
       {bairros && <BairrosEntrega bairros={bairros} />}
       {entregadores && <Entregadores entregadores={entregadores} />}
-      {funcionario && <Funcionarios busca={funcionario} />}
+      <Funcionarios busca={funcionario} />
     </>
   );
 }
